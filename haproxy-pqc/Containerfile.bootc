@@ -1,12 +1,13 @@
 # PQC Gateway — bootc appliance image (HAProxy)
 #
-# Production target: swap base to registry.redhat.io/rhel10/rhel-bootc:10.1
-# RHEL 10.1+ has PQC enabled in DEFAULT crypto policy.
+# RHEL 10.2+/10.3 has PQC enabled in DEFAULT crypto policy — no policy override needed.
 # For RHEL 9.8: add `RUN update-crypto-policies --set DEFAULT:PQ`
 #
 # HAProxy handles both HTTP and arbitrary TCP/TLS — use for mixed workloads.
 
-FROM quay.io/fedora/fedora-bootc:44
+# Use RHEL 10.2 bootc (or 10.3 when available):
+#   registry.redhat.io/rhel10/rhel-bootc:10.3
+FROM registry.redhat.io/rhel10/rhel-bootc:10.2
 
 RUN dnf install -y haproxy && dnf clean all
 

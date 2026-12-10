@@ -55,7 +55,7 @@ stunnel adds a 4th: **raw TCP passthrough** — proves protocol-agnostic PQC wra
 
 ## Production Deployment (bootc/Image Mode)
 
-Each pattern includes a `Containerfile.bootc` targeting Fedora bootc 44 (swap to `registry.redhat.io/rhel10/rhel-bootc:10.1` for production):
+Each pattern includes a `Containerfile.bootc` targeting RHEL 10.2 bootc (swap to `10.3` when available):
 
 ```bash
 # Build bootable disk image
@@ -66,7 +66,7 @@ sudo bootc-image-builder \
 
 Atomic updates via `bootc upgrade` from registry. Rollback with `bootc rollback`.
 
-**RHEL 10.1+**: PQC enabled in DEFAULT crypto policy — no additional config needed.
+**RHEL 10.2+**: PQC enabled in DEFAULT crypto policy — no additional config needed.
 **RHEL 9.8**: Run `update-crypto-policies --set DEFAULT:PQ` to enable PQC key exchange.
 
 ## PQC Details
@@ -81,7 +81,7 @@ Atomic updates via `bootc upgrade` from registry. Rollback with `bootc rollback`
 ```
                           ┌─────────────────────┐
   Modern Client           │   PQC Reverse Proxy  │          Legacy Backend
-  (browser, API           │   (RHEL 10.1 bootc)  │          (RHEL 6/7/8)
+  (browser, API           │   (RHEL 10.2+ bootc)  │          (RHEL 6/7/8)
    consumer)              │                       │
                           │   nginx / HAProxy /   │
   ───[TLS 1.3]──────────▸ │   stunnel             │ ──[HTTP/TCP]──▸  App
