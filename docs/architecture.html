@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PQC Proxy + Bastion — Architecture &amp; Flows</title>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700;800;900&family=Red+Hat+Text:wght@400;500;600;700&family=Red+Hat+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --rh-red: #EE0000;
+  --rh-red-dark: #A30000;
+  --rh-black: #151515;
+  --rh-white: #FFFFFF;
+  --rh-teal: #009596;
+  --rh-blue: #0066CC;
+  --rh-purple: #A35FDE;
+  --rh-gold: #F0AB00;
+  --rh-orange: #EC7A08;
+  --rh-green: #3E8635;
+  --rh-green-light: #87bb62;
+  --surface-dark: #151515;
+  --surface-card: #1f1f1f;
+  --surface-card-alt: #292929;
+  --surface-light: #F5F5F5;
+  --text-primary: #e0e0e0;
+  --text-secondary: #a0a0a0;
+  --text-muted: #707070;
+  --border: #333;
+  --font-display: 'Red Hat Display', system-ui, sans-serif;
+  --font-body: 'Red Hat Text', system-ui, sans-serif;
+  --font-mono: 'Red Hat Mono', 'Consolas', monospace;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: var(--font-body);
+  background: var(--surface-dark);
+  color: var(--text-primary);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── NAV ── */
+nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  background: rgba(21,21,21,0.95);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  padding: 0 2rem;
+  display: flex; align-items: center; gap: 2rem;
+  height: 56px;
+}
+nav .logo { font-family: var(--font-display); font-weight: 700; color: var(--rh-red); font-size: 0.95rem; white-space: nowrap; }
+nav a {
+  color: var(--text-secondary); text-decoration: none; font-size: 0.85rem;
+  transition: color 0.2s;
+}
+nav a:hover { color: var(--rh-white); }
+nav a.active { color: var(--rh-red); }
+
+/* ── HERO ── */
+.hero {
+  padding: 8rem 2rem 4rem;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(238,0,0,0.08) 0%, transparent 60%);
+}
+.hero h1 { font-family: var(--font-display); font-size: 2.8rem; font-weight: 800; margin-bottom: 0.5rem; }
+.hero h1 span { color: var(--rh-red); }
+.hero .subtitle { color: var(--text-secondary); font-size: 1.1rem; max-width: 640px; margin: 0 auto 2rem; }
+.hero .stats { display: flex; justify-content: center; gap: 3rem; flex-wrap: wrap; }
+.hero .stat { text-align: center; }
+.hero .stat .num { font-family: var(--font-display); font-size: 2.4rem; font-weight: 800; color: var(--rh-red); }
+.hero .stat .label { font-size: 0.85rem; color: var(--text-secondary); }
+
+/* ── SECTION ── */
+section { max-width: 1200px; margin: 0 auto; padding: 4rem 2rem; }
+section h2 {
+  font-family: var(--font-display); font-size: 1.8rem; font-weight: 700;
+  margin-bottom: 0.5rem; padding-bottom: 0.5rem;
+  border-bottom: 2px solid var(--rh-red);
+  display: inline-block;
+}
+section h3 {
+  font-family: var(--font-display); font-size: 1.2rem; font-weight: 600;
+  margin: 2rem 0 0.75rem; color: var(--rh-white);
+}
+section p { color: var(--text-secondary); margin-bottom: 1rem; max-width: 800px; }
+
+/* ── ARCHITECTURE DIAGRAM ── */
+.arch-diagram {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 2.5rem;
+  margin: 2rem 0;
+  overflow-x: auto;
+}
+.arch-row {
+  display: flex; align-items: center; justify-content: center;
+  gap: 0; margin: 0.75rem 0;
+  flex-wrap: nowrap;
+}
+.arch-box {
+  padding: 1rem 1.5rem;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 0.9rem;
+  font-weight: 500;
+  min-width: 200px;
+  flex-shrink: 0;
+}
+.arch-box.client { background: var(--surface-card-alt); border: 1px solid var(--border); }
+.arch-box.pqc { background: rgba(238,0,0,0.15); border: 2px solid var(--rh-red); color: var(--rh-white); }
+.arch-box.backend { background: var(--surface-card-alt); border: 1px solid var(--border); }
+.arch-arrow {
+  display: flex; align-items: center; padding: 0 0.75rem;
+  color: var(--text-muted); font-size: 0.75rem; white-space: nowrap;
+  flex-direction: column; gap: 0.15rem;
+}
+.arch-arrow .proto { color: var(--rh-teal); font-family: var(--font-mono); font-size: 0.75rem; font-weight: 500; }
+.arch-arrow .arrow-line { color: var(--text-muted); font-size: 1.2rem; letter-spacing: 2px; }
+.arch-arrow.quantum .proto { color: var(--rh-green-light); }
+.arch-arrow.classical .proto { color: var(--rh-orange); }
+
+.arch-label {
+  text-align: center; margin: 1.5rem 0 0.5rem;
+  font-family: var(--font-display); font-weight: 600; font-size: 0.95rem;
+  color: var(--text-secondary);
+}
+.trust-boundary {
+  display: flex; justify-content: center; gap: 6rem; margin: 1rem 0;
+  flex-wrap: wrap;
+}
+.trust-boundary .boundary {
+  text-align: center; padding: 0.5rem 1.5rem;
+  border-top: 2px dashed var(--rh-gold);
+  font-size: 0.8rem; color: var(--rh-gold);
+}
+
+/* ── PATTERN CARDS ── */
+.pattern-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2rem;
+  margin-top: 2rem;
+}
+.pattern-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  transition: border-color 0.3s;
+}
+.pattern-card:hover { border-color: var(--rh-red); }
+.pattern-header {
+  display: flex; align-items: center; gap: 1rem;
+  padding: 1.5rem 2rem;
+  border-bottom: 1px solid var(--border);
+  background: rgba(238,0,0,0.05);
+}
+.pattern-header .icon {
+  width: 48px; height: 48px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.5rem;
+  background: rgba(238,0,0,0.1); border: 1px solid rgba(238,0,0,0.3);
+}
+.pattern-header h3 { margin: 0; font-size: 1.3rem; }
+.pattern-header .tag {
+  margin-left: auto;
+  padding: 0.25rem 0.75rem;
+  border-radius: 100px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.tag-tls { background: rgba(0,149,150,0.15); color: var(--rh-teal); border: 1px solid rgba(0,149,150,0.3); }
+.tag-ssh { background: rgba(163,95,222,0.15); color: var(--rh-purple); border: 1px solid rgba(163,95,222,0.3); }
+
+.pattern-body { padding: 2rem; }
+.pattern-body .use-case { color: var(--text-secondary); font-size: 0.95rem; margin-bottom: 1.5rem; }
+
+/* ── FLOW DIAGRAM ── */
+.flow {
+  display: flex; align-items: stretch; gap: 0;
+  margin: 1.5rem 0;
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+}
+.flow-step {
+  display: flex; flex-direction: column; align-items: center;
+  min-width: 140px; flex: 1;
+}
+.flow-step .step-num {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--rh-red); color: white;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.75rem; font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+.flow-step .step-label {
+  font-size: 0.8rem; text-align: center; color: var(--text-primary);
+  font-weight: 500; margin-bottom: 0.25rem;
+}
+.flow-step .step-detail {
+  font-size: 0.7rem; text-align: center; color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+.flow-connector {
+  display: flex; align-items: center; padding: 0 0.25rem;
+  margin-top: 14px;
+}
+.flow-connector svg { width: 40px; height: 20px; }
+.flow-connector.pq line { stroke: var(--rh-green-light); }
+.flow-connector.pq polygon { fill: var(--rh-green-light); }
+.flow-connector.classical line { stroke: var(--rh-orange); }
+.flow-connector.classical polygon { fill: var(--rh-orange); }
+
+/* ── CONFIG BLOCK ── */
+.config-block {
+  background: var(--surface-dark);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1.25rem;
+  margin: 1rem 0;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  overflow-x: auto;
+  color: var(--text-primary);
+}
+.config-block .comment { color: var(--text-muted); }
+.config-block .key { color: var(--rh-teal); }
+.config-block .val { color: var(--rh-green-light); }
+.config-block .header-label {
+  color: var(--text-muted); font-size: 0.7rem; text-transform: uppercase;
+  letter-spacing: 0.05em; margin-bottom: 0.5rem; display: block;
+  font-family: var(--font-body);
+}
+
+/* ── COLUMNS ── */
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin: 1rem 0; }
+@media (max-width: 768px) { .cols { grid-template-columns: 1fr; } }
+
+/* ── THREAT STATUS ── */
+.threat-section { margin: 2rem 0; }
+.threat-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;
+  margin-top: 1rem;
+}
+@media (max-width: 768px) { .threat-grid { grid-template-columns: 1fr; } }
+.threat-item {
+  padding: 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+.threat-item.mitigated {
+  background: rgba(62,134,53,0.1);
+  border-color: rgba(62,134,53,0.3);
+}
+.threat-item.production {
+  background: rgba(240,171,0,0.08);
+  border-color: rgba(240,171,0,0.3);
+}
+.threat-item .threat-label {
+  font-weight: 600; margin-bottom: 0.25rem;
+  display: flex; align-items: center; gap: 0.5rem;
+}
+.threat-item .threat-label .badge {
+  font-size: 0.65rem; padding: 0.15rem 0.5rem; border-radius: 100px;
+  font-weight: 700; text-transform: uppercase;
+}
+.badge-fixed { background: var(--rh-green); color: white; }
+.badge-prod { background: var(--rh-gold); color: var(--rh-black); }
+.badge-critical { background: var(--rh-red); color: white; }
+.badge-high { background: var(--rh-orange); color: white; }
+.badge-medium { background: var(--rh-gold); color: var(--rh-black); }
+.threat-item .threat-desc { color: var(--text-secondary); font-size: 0.8rem; }
+
+/* ── SUMMARY TABLE ── */
+table {
+  width: 100%; border-collapse: collapse; margin: 1rem 0;
+  font-size: 0.85rem;
+}
+th {
+  text-align: left; padding: 0.75rem 1rem;
+  background: var(--surface-card-alt);
+  color: var(--text-secondary); font-weight: 600;
+  border-bottom: 2px solid var(--rh-red);
+  font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em;
+}
+td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+}
+tr:hover td { background: rgba(255,255,255,0.02); }
+td code {
+  font-family: var(--font-mono); font-size: 0.8rem;
+  background: var(--surface-card-alt); padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+}
+
+/* ── NETWORK TOPOLOGY ── */
+.net-diagram {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 2rem;
+  margin: 1.5rem 0;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.8;
+  overflow-x: auto;
+  white-space: pre;
+  color: var(--text-primary);
+}
+.net-diagram .net-label {
+  color: var(--rh-gold);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.net-diagram .net-pq { color: var(--rh-green-light); }
+.net-diagram .net-classical { color: var(--rh-orange); }
+.net-diagram .net-blocked { color: var(--rh-red); }
+.net-diagram .net-comment { color: var(--text-muted); }
+
+.deploy-options {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem;
+  margin: 1.5rem 0;
+}
+@media (max-width: 900px) { .deploy-options { grid-template-columns: 1fr; } }
+.deploy-option {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.5rem;
+}
+.deploy-option h4 {
+  font-family: var(--font-display); font-size: 1rem; font-weight: 600;
+  color: var(--rh-white); margin-bottom: 0.5rem;
+}
+.deploy-option .best-for {
+  font-size: 0.75rem; color: var(--rh-teal); font-weight: 500;
+  margin-bottom: 0.5rem;
+}
+.deploy-option p { font-size: 0.85rem; color: var(--text-secondary); margin: 0; }
+
+/* ── RISK METER ── */
+.risk-meters {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem;
+  margin: 1.5rem 0;
+}
+@media (max-width: 768px) { .risk-meters { grid-template-columns: repeat(2, 1fr); } }
+.risk-meter {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.25rem;
+  text-align: center;
+}
+.risk-meter .count {
+  font-family: var(--font-display); font-size: 2rem; font-weight: 800;
+}
+.risk-meter .level {
+  font-size: 0.8rem; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.05em; margin-top: 0.25rem;
+}
+.risk-meter.critical .count { color: var(--rh-red); }
+.risk-meter.critical { border-color: rgba(238,0,0,0.3); }
+.risk-meter.high .count { color: var(--rh-orange); }
+.risk-meter.high { border-color: rgba(236,122,8,0.3); }
+.risk-meter.medium .count { color: var(--rh-gold); }
+.risk-meter.medium { border-color: rgba(240,171,0,0.3); }
+.risk-meter.low .count { color: var(--rh-green-light); }
+.risk-meter.low { border-color: rgba(135,187,98,0.3); }
+
+/* ── LEGEND ── */
+.legend { display: flex; gap: 2rem; margin: 1.5rem 0; flex-wrap: wrap; }
+.legend-item { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; color: var(--text-secondary); }
+.legend-dot { width: 12px; height: 12px; border-radius: 3px; }
+.legend-dot.pq { background: var(--rh-green-light); }
+.legend-dot.classical { background: var(--rh-orange); }
+.legend-dot.mitigated { background: var(--rh-green); }
+.legend-dot.production { background: var(--rh-gold); }
+
+/* ── FOOTER ── */
+footer {
+  text-align: center; padding: 3rem 2rem;
+  color: var(--text-muted); font-size: 0.8rem;
+  border-top: 1px solid var(--border);
+  margin-top: 2rem;
+}
+
+/* ── CONFIDENTIAL ── */
+.confidential {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  background: var(--rh-red); color: white;
+  text-align: center; font-size: 0.75rem; font-weight: 600;
+  padding: 0.3rem; letter-spacing: 0.05em; z-index: 200;
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="logo">PQC Proxy + Bastion</div>
+  <a href="#overview">Overview</a>
+  <a href="#architecture">Architecture</a>
+  <a href="#network">Network</a>
+  <a href="#nginx">nginx</a>
+  <a href="#haproxy">HAProxy</a>
+  <a href="#stunnel">stunnel</a>
+  <a href="#ssh">SSH Bastion</a>
+  <a href="#threats">Threats</a>
+  <a href="#comparison">Comparison</a>
+</nav>
+
+<!-- ═══════════════════ HERO ═══════════════════ -->
+<div class="hero" id="overview">
+  <h1><span>PQC</span> Proxy + Bastion</h1>
+  <p class="subtitle">Post-quantum boundary protection for legacy RHEL 6/7/8 — four patterns, zero OS changes. Architecture, connection flows, and threat status.</p>
+  <div class="stats">
+    <div class="stat"><div class="num">4</div><div class="label">Patterns</div></div>
+    <div class="stat"><div class="num">14/14</div><div class="label">Tests Passed</div></div>
+    <div class="stat"><div class="num">33</div><div class="label">Threats Assessed</div></div>
+    <div class="stat"><div class="num">150&micro;s</div><div class="label">PQC Overhead</div></div>
+  </div>
+</div>
+
+<!-- ═══════════════════ ARCHITECTURE ═══════════════════ -->
+<section id="architecture">
+  <h2>Boundary Architecture</h2>
+  <p>All four patterns follow the same principle: terminate quantum-safe key exchange at a RHEL 10.2+ boundary device, then forward to legacy backends over classical protocols on a segmented internal network.</p>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot pq"></div>Quantum-safe (ML-KEM hybrid)</div>
+    <div class="legend-item"><div class="legend-dot classical"></div>Classical (not quantum-safe)</div>
+  </div>
+
+  <div class="arch-diagram">
+    <div class="arch-label">TLS Path (HTTPS, LDAPS, TCP)</div>
+    <div class="arch-row">
+      <div class="arch-box client">Modern Client<br><small style="color:var(--text-muted)">Browser, API consumer</small></div>
+      <div class="arch-arrow quantum">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">TLS 1.3 X25519MLKEM768</span>
+      </div>
+      <div class="arch-box pqc">PQC Reverse Proxy<br><small>RHEL 10.2+ bootc &bull; OpenSSL 3.5+</small></div>
+      <div class="arch-arrow classical">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">HTTP / classical TLS</span>
+      </div>
+      <div class="arch-box backend">Legacy Backend<br><small style="color:var(--text-muted)">RHEL 6 / 7 / 8</small></div>
+    </div>
+
+    <div class="arch-label" style="margin-top:2.5rem">SSH Path (Shell, SCP, SFTP)</div>
+    <div class="arch-row">
+      <div class="arch-box client">Admin / SRE<br><small style="color:var(--text-muted)">SSH client (OpenSSH 10.2+)</small></div>
+      <div class="arch-arrow quantum">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">SSH mlkem768x25519-sha256</span>
+      </div>
+      <div class="arch-box pqc">PQC SSH Bastion<br><small>RHEL 10.2+ bootc &bull; OpenSSH 10.2+</small></div>
+      <div class="arch-arrow classical">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">SSH curve25519-sha256</span>
+      </div>
+      <div class="arch-box backend">Legacy Server<br><small style="color:var(--text-muted)">RHEL 6 / 7 / 8</small></div>
+    </div>
+
+    <div class="trust-boundary">
+      <div class="boundary">Trust Boundary A/E<br>PQC-protected (quantum-safe)</div>
+      <div class="boundary">Trust Boundary B/F<br>Classical (network-segmented)</div>
+    </div>
+  </div>
+
+  <p><strong>Key observation:</strong> The internal boundary (B/F) is the weakest link. The proxy eliminates quantum risk externally but does not upgrade the internal connection. An attacker with internal network access sees classical traffic. This is acceptable as a <em>transitional</em> measure when the internal network is properly segmented.</p>
+
+  <h3 id="network">How the Proxy Bridges Two Networks</h3>
+  <p>The proxy is <strong>dual-homed</strong> &mdash; it sits on both the external and internal network segments. Clients can only reach the proxy; the backend is only reachable from the proxy's internal interface. Direct client-to-backend traffic is blocked.</p>
+
+  <div class="net-diagram"><span class="net-label">Production: Dual-Homed Proxy</span>
+
+<span class="net-comment">  External VLAN (10.0.1.0/24)              Internal VLAN (10.0.2.0/24)</span>
+  ┌──────────────────┐                     ┌──────────────────┐
+  │  Modern Clients  │                     │  Legacy Backends │
+  │  10.0.1.x        │                     │  10.0.2.x        │
+  └────────┬─────────┘                     └────────┬─────────┘
+           │                                        │
+           │ <span class="net-pq">PQC TLS / PQ SSH</span>                      │ <span class="net-classical">Classical HTTP / SSH</span>
+           │                                        │
+     ┌─────┴────────────────────────────────────────┴─────┐
+     │               <span style="color:var(--rh-red);font-weight:700">PQC Proxy / Bastion</span>                   │
+     │          eth0: 10.0.1.10 (external)                │
+     │          eth1: 10.0.2.10 (internal)                │
+     │          RHEL 10.2+ bootc appliance                │
+     └────────────────────────────────────────────────────┘
+
+  <span class="net-blocked">✗ Client (10.0.1.x) → Backend (10.0.2.x) BLOCKED by firewall/VLAN</span>
+  <span class="net-pq">✓ Client (10.0.1.x) → Proxy (10.0.1.10)  PQC-protected</span>
+  <span class="net-classical">✓ Proxy  (10.0.2.10) → Backend (10.0.2.x) Classical (segmented)</span></div>
+
+  <div class="net-diagram"><span class="net-label">PoC: Podman Network (how we test it)</span>
+
+<span class="net-comment">  Host network (your laptop)        podman network "pqc-proxy-test"</span>
+  ┌────────────────────┐            ┌──────────────────────────┐
+  │  Test client        │            │                          │
+  │  openssl s_client   │            │  pqc-backend             │
+  │  ssh -p 9222        │            │  (NO port mapping)       │
+  └────────┬───────────┘            │  only reachable from     │
+           │                        │  inside podman network   │
+           │ <span class="net-pq">port 9443/9222</span>           │                          │
+           │                        └────────┬─────────────────┘
+     ┌─────┴────────────────────────────────┴──┐
+     │  pqc-nginx / pqc-haproxy / pqc-ssh-bastion │
+     │  <span class="net-pq">-p 9443:8443</span> (host → container)         │
+     │  <span class="net-classical">--network pqc-proxy-test</span> (→ backend)    │
+     │  Dual-homed: host port + internal net   │
+     └─────────────────────────────────────────┘
+
+  <span class="net-comment">podman creates the same dual-homed topology:</span>
+  <span class="net-pq">External leg:</span>  -p 9443:8443 maps host port → proxy container
+  <span class="net-classical">Internal leg:</span>  --network pqc-proxy-test → backend by DNS name
+  <span class="net-blocked">Backend:</span>       no port mapping = unreachable from host</div>
+
+  <h3>Production Network Options</h3>
+  <div class="deploy-options">
+    <div class="deploy-option">
+      <h4>Dual-Homed (2 NICs)</h4>
+      <div class="best-for">Best for: dedicated VM or bare metal</div>
+      <p>Proxy has two network interfaces &mdash; eth0 on external VLAN, eth1 on backend VLAN. Strongest isolation. Each NIC configured in the bootc image via NetworkManager connection files.</p>
+    </div>
+    <div class="deploy-option">
+      <h4>VLAN Tagging (802.1Q)</h4>
+      <div class="best-for">Best for: shared infrastructure</div>
+      <p>Single NIC with tagged VLANs. Switch trunk port carries both external and backend traffic. Proxy sees both VLANs; nftables enforces direction (external → proxy only, proxy → backend only).</p>
+    </div>
+    <div class="deploy-option">
+      <h4>Firewall-Segmented</h4>
+      <div class="best-for">Best for: simplest deployment</div>
+      <p>Same subnet, but firewall rules enforce: clients can reach proxy only, proxy can reach backends, clients cannot reach backends directly. Least hardware, weakest isolation.</p>
+    </div>
+  </div>
+
+  <h3>nftables Enforcement (Production)</h3>
+  <div class="config-block">
+    <span class="header-label">Proxy appliance &mdash; /etc/nftables.conf</span>
+<span class="comment"># External interface: accept PQC TLS + SSH only</span>
+<span class="key">table inet filter</span> {
+  <span class="key">chain input</span> {
+    <span class="key">type filter hook input priority</span> <span class="val">0; policy drop;</span>
+    <span class="val">iif lo accept</span>
+    <span class="val">ct state established,related accept</span>
+    <span class="val">iifname "eth0" tcp dport { 443, 22 } accept</span>    <span class="comment"># PQC TLS + SSH from clients</span>
+    <span class="val">iifname "eth1" tcp dport 22 accept</span>             <span class="comment"># management from backend VLAN</span>
+  }
+  <span class="key">chain forward</span> {
+    <span class="key">type filter hook forward priority</span> <span class="val">0; policy drop;</span>  <span class="comment"># no routing between VLANs</span>
+  }
+}
+  </div>
+</section>
+
+<!-- ═══════════════════ NGINX ═══════════════════ -->
+<section id="nginx">
+  <h2>Pattern 1: nginx Reverse Proxy</h2>
+  <p>Best for HTTP/HTTPS workloads &mdash; web applications, REST APIs, static assets. TLS termination with PQC, then HTTP forwarding to backend.</p>
+
+  <div class="pattern-card">
+    <div class="pattern-header">
+      <div class="icon">&#9881;</div>
+      <h3>nginx 1.30+ &bull; OpenSSL 3.5+</h3>
+      <span class="tag tag-tls">TLS</span>
+    </div>
+    <div class="pattern-body">
+
+      <h3>Connection Flow</h3>
+      <div class="flow">
+        <div class="flow-step">
+          <div class="step-num">1</div>
+          <div class="step-label">Client Hello</div>
+          <div class="step-detail">key_share:<br>X25519MLKEM768</div>
+        </div>
+        <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+        <div class="flow-step">
+          <div class="step-num">2</div>
+          <div class="step-label">nginx TLS Handshake</div>
+          <div class="step-detail">ML-KEM-768<br>encapsulation</div>
+        </div>
+        <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+        <div class="flow-step">
+          <div class="step-num">3</div>
+          <div class="step-label">Shared Secret</div>
+          <div class="step-detail">X25519 + ML-KEM<br>hybrid derived</div>
+        </div>
+        <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+        <div class="flow-step">
+          <div class="step-num">4</div>
+          <div class="step-label">Encrypted Request</div>
+          <div class="step-detail">AES-256-GCM<br>TLS 1.3</div>
+        </div>
+        <div class="flow-connector classical"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+        <div class="flow-step">
+          <div class="step-num">5</div>
+          <div class="step-label">proxy_pass</div>
+          <div class="step-detail">HTTP plaintext<br>to backend:8080</div>
+        </div>
+      </div>
+
+      <div class="cols">
+        <div>
+          <div class="config-block">
+            <span class="header-label">PQC Configuration &mdash; nginx.conf</span>
+<span class="key">ssl_protocols</span> <span class="val">TLSv1.3</span>;
+<span class="key">ssl_ecdh_curve</span> <span class="val">X25519MLKEM768:X25519:prime256v1</span>;
+<span class="key">ssl_session_tickets</span> <span class="val">off</span>;
+          </div>
+        </div>
+        <div>
+          <div class="config-block">
+            <span class="header-label">Hardening</span>
+<span class="key">limit_req_zone</span> <span class="val">$binary_remote_addr zone=pqc_limit:10m rate=10r/s</span>;
+<span class="key">server_tokens</span> <span class="val">off</span>;
+<span class="key">add_header</span> <span class="val">Strict-Transport-Security "max-age=63072000"</span>;
+<span class="comment"># Runs as non-root on port 8443</span>
+          </div>
+        </div>
+      </div>
+
+      <h3>What's Protected</h3>
+      <table>
+        <tr><th>Leg</th><th>Algorithm</th><th>Protection</th></tr>
+        <tr><td>Client &rarr; nginx</td><td><code>X25519MLKEM768</code></td><td>Quantum-safe &mdash; harvest-now-decrypt-later resistant</td></tr>
+        <tr><td>nginx &rarr; backend</td><td>Plaintext HTTP</td><td>Network segmentation only &mdash; no quantum protection</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════ HAPROXY ═══════════════════ -->
+<section id="haproxy">
+  <h2>Pattern 2: HAProxy Gateway</h2>
+  <p>Best for mixed HTTP + TCP workloads &mdash; load balancing, LDAPS, protocol-aware routing. Supports stick-tables for rate limiting and health checks for backend failover.</p>
+
+  <div class="pattern-card">
+    <div class="pattern-header">
+      <div class="icon">&#9741;</div>
+      <h3>HAProxy 3.5+ &bull; OpenSSL 3.5+</h3>
+      <span class="tag tag-tls">TLS</span>
+    </div>
+    <div class="pattern-body">
+
+      <h3>Connection Flow</h3>
+      <div class="flow">
+        <div class="flow-step">
+          <div class="step-num">1</div>
+          <div class="step-label">Client Hello</div>
+          <div class="step-detail">key_share:<br>X25519MLKEM768</div>
+        </div>
+        <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+        <div class="flow-step">
+          <div class="step-num">2</div>
+          <div class="step-label">HAProxy TLS bind</div>
+          <div class="step-detail">curves<br>X25519MLKEM768</div>
+        </div>
+        <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+        <div class="flow-step">
+          <div class="step-num">3</div>
+          <div class="step-label">Frontend ACLs</div>
+          <div class="step-detail">rate limiting<br>stick-table</div>
+        </div>
+        <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+        <div class="flow-step">
+          <div class="step-num">4</div>
+          <div class="step-label">Backend Selection</div>
+          <div class="step-detail">health check<br>httpchk GET /</div>
+        </div>
+        <div class="flow-connector classical"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+        <div class="flow-step">
+          <div class="step-num">5</div>
+          <div class="step-label">Backend Forward</div>
+          <div class="step-detail">HTTP plaintext<br>to backend:8080</div>
+        </div>
+      </div>
+
+      <div class="cols">
+        <div>
+          <div class="config-block">
+            <span class="header-label">PQC Configuration &mdash; haproxy.cfg</span>
+<span class="key">bind</span> <span class="val">*:8443 ssl crt /etc/haproxy/certs/proxy.pem</span>
+     <span class="val">curves X25519MLKEM768:X25519:secp256r1</span>
+<span class="key">ssl-default-bind-options</span> <span class="val">ssl-min-ver TLSv1.3 no-tls-tickets</span>
+          </div>
+        </div>
+        <div>
+          <div class="config-block">
+            <span class="header-label">Hardening</span>
+<span class="key">stick-table</span> <span class="val">type ip size 100k expire 30s store http_req_rate(10s)</span>
+<span class="key">http-request deny</span> <span class="val">deny_status 429 if { sc_http_req_rate(0) gt 20 }</span>
+<span class="key">http-response del-header</span> <span class="val">Server</span>
+<span class="comment"># Runs as non-root (uid 99)</span>
+          </div>
+        </div>
+      </div>
+
+      <h3>Unique Capabilities</h3>
+      <table>
+        <tr><th>Feature</th><th>Value</th></tr>
+        <tr><td>Backend health checks</td><td><code>httpchk GET /</code> with <code>fall 3 rise 2</code></td></tr>
+        <tr><td>Rate limiting</td><td>Stick-table: 20 req/10s per source IP</td></tr>
+        <tr><td>Load balancing</td><td>Round-robin across multiple backends</td></tr>
+        <tr><td>TCP mode</td><td>Switch <code>mode tcp</code> for LDAPS, database TLS</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════ STUNNEL ═══════════════════ -->
+<section id="stunnel">
+  <h2>Pattern 3: stunnel TCP Tunnel</h2>
+  <p>Best for non-HTTP TCP protocols &mdash; LDAP, databases, custom TCP services. Protocol-agnostic PQC wrapping with the simplest configuration.</p>
+
+  <div class="pattern-card">
+    <div class="pattern-header">
+      <div class="icon">&#128274;</div>
+      <h3>stunnel 5.80+ &bull; OpenSSL 3.5+</h3>
+      <span class="tag tag-tls">TLS</span>
+    </div>
+    <div class="pattern-body">
+
+      <h3>Connection Flow</h3>
+      <div class="flow">
+        <div class="flow-step">
+          <div class="step-num">1</div>
+          <div class="step-label">TCP Connect</div>
+          <div class="step-detail">client opens<br>TLS socket</div>
+        </div>
+        <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+        <div class="flow-step">
+          <div class="step-num">2</div>
+          <div class="step-label">stunnel TLS Accept</div>
+          <div class="step-detail">curves<br>X25519MLKEM768</div>
+        </div>
+        <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+        <div class="flow-step">
+          <div class="step-num">3</div>
+          <div class="step-label">TLS Unwrap</div>
+          <div class="step-detail">decrypted TCP<br>stream</div>
+        </div>
+        <div class="flow-connector classical"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+        <div class="flow-step">
+          <div class="step-num">4</div>
+          <div class="step-label">Raw TCP Forward</div>
+          <div class="step-detail">connect to<br>backend:8080</div>
+        </div>
+      </div>
+
+      <div class="cols">
+        <div>
+          <div class="config-block">
+            <span class="header-label">PQC Configuration &mdash; stunnel.conf</span>
+<span class="key">[pqc-proxy]</span>
+<span class="key">accept</span> = <span class="val">8445</span>
+<span class="key">connect</span> = <span class="val">pqc-backend:8080</span>
+<span class="key">sslVersion</span> = <span class="val">TLSv1.3</span>
+<span class="key">curves</span> = <span class="val">X25519MLKEM768:X25519:prime256v1</span>
+          </div>
+        </div>
+        <div>
+          <div class="config-block">
+            <span class="header-label">Hardening</span>
+<span class="key">setuid</span> = <span class="val">nobody</span>
+<span class="key">setgid</span> = <span class="val">nobody</span>
+<span class="key">sessionCacheSize</span> = <span class="val">0</span>
+<span class="comment"># Forward secrecy: no session reuse</span>
+          </div>
+        </div>
+      </div>
+
+      <h3>Protocol Coverage</h3>
+      <table>
+        <tr><th>Protocol</th><th>Backend Service</th><th>Use Case</th></tr>
+        <tr><td>LDAP(S)</td><td>389-ds-base, OpenLDAP</td><td>Directory queries, auth tokens</td></tr>
+        <tr><td>Database TLS</td><td>MariaDB, PostgreSQL</td><td>Query results, credentials, PII</td></tr>
+        <tr><td>SMTP/IMAPS</td><td>Postfix, Dovecot</td><td>Email content, credentials</td></tr>
+        <tr><td>Custom TCP</td><td>Any TCP service</td><td>Application-specific protocols</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════ SSH BASTION ═══════════════════ -->
+<section id="ssh">
+  <h2>Pattern 4: SSH PQC Bastion</h2>
+  <p>Best for shell access, SCP, SFTP to legacy systems. Uses ProxyJump to chain quantum-safe SSH to classical SSH without modifying backend sshd.</p>
+
+  <div class="pattern-card">
+    <div class="pattern-header">
+      <div class="icon">&#128273;</div>
+      <h3>OpenSSH 10.2+ &bull; RHEL 10.2+</h3>
+      <span class="tag tag-ssh">SSH</span>
+    </div>
+    <div class="pattern-body">
+
+      <h3>Connection Flow (ProxyJump)</h3>
+      <div class="flow">
+        <div class="flow-step">
+          <div class="step-num">1</div>
+          <div class="step-label">SSH Connect</div>
+          <div class="step-detail">ssh -J bastion<br>legacy-host</div>
+        </div>
+        <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+        <div class="flow-step">
+          <div class="step-num">2</div>
+          <div class="step-label">ML-KEM Kex</div>
+          <div class="step-detail">mlkem768x25519<br>-sha256</div>
+        </div>
+        <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+        <div class="flow-step">
+          <div class="step-num">3</div>
+          <div class="step-label">Bastion Auth</div>
+          <div class="step-detail">pubkey (ed25519)<br>no password</div>
+        </div>
+        <div class="flow-connector classical"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+        <div class="flow-step">
+          <div class="step-num">4</div>
+          <div class="step-label">ProxyJump Fwd</div>
+          <div class="step-detail">TCP forwarding<br>to backend:22</div>
+        </div>
+        <div class="flow-connector classical"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+        <div class="flow-step">
+          <div class="step-num">5</div>
+          <div class="step-label">Backend SSH</div>
+          <div class="step-detail">curve25519-sha256<br>classical kex</div>
+        </div>
+      </div>
+
+      <div class="cols">
+        <div>
+          <div class="config-block">
+            <span class="header-label">Bastion &mdash; sshd_config</span>
+<span class="key">KexAlgorithms</span> <span class="val">mlkem768x25519-sha256,</span>
+    <span class="val">sntrup761x25519-sha512@openssh.com,</span>
+    <span class="val">curve25519-sha256</span>
+<span class="key">HostKeyAlgorithms</span> <span class="val">ssh-ed25519,rsa-sha2-512</span>
+<span class="key">Ciphers</span> <span class="val">aes256-gcm@openssh.com,chacha20-poly1305@openssh.com</span>
+          </div>
+        </div>
+        <div>
+          <div class="config-block">
+            <span class="header-label">Client &mdash; ~/.ssh/config</span>
+<span class="key">Host</span> <span class="val">pqc-bastion</span>
+    <span class="key">HostName</span> <span class="val">bastion.example.com</span>
+    <span class="key">KexAlgorithms</span> <span class="val">mlkem768x25519-sha256</span>
+
+<span class="key">Host</span> <span class="val">legacy-*.internal</span>
+    <span class="key">ProxyJump</span> <span class="val">pqc-bastion</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="config-block">
+        <span class="header-label">Bastion Hardening &mdash; sshd_config</span>
+<span class="key">PermitRootLogin</span> <span class="val">no</span>              <span class="comment"># No root access</span>
+<span class="key">PasswordAuthentication</span> <span class="val">no</span>       <span class="comment"># Key-only auth</span>
+<span class="key">AllowAgentForwarding</span> <span class="val">no</span>        <span class="comment"># Prevent credential leakage</span>
+<span class="key">X11Forwarding</span> <span class="val">no</span>              <span class="comment"># No X11 (attack surface reduction)</span>
+<span class="key">AllowTcpForwarding</span> <span class="val">yes</span>        <span class="comment"># Required for ProxyJump</span>
+<span class="key">MaxAuthTries</span> <span class="val">3</span>               <span class="comment"># Brute-force mitigation</span>
+<span class="key">MaxSessions</span> <span class="val">10</span>               <span class="comment"># Connection exhaustion limit</span>
+<span class="key">LogLevel</span> <span class="val">VERBOSE</span>             <span class="comment"># Full audit trail</span>
+      </div>
+
+      <h3>Kex Algorithm Fallback Chain</h3>
+      <table>
+        <tr><th>Priority</th><th>Algorithm</th><th>Client Requirement</th><th>Quantum-Safe</th></tr>
+        <tr><td>1 (preferred)</td><td><code>mlkem768x25519-sha256</code></td><td>OpenSSH 10.2+</td><td style="color:var(--rh-green-light)">Yes &mdash; ML-KEM-768 hybrid</td></tr>
+        <tr><td>2 (fallback)</td><td><code>sntrup761x25519-sha512</code></td><td>OpenSSH 9.x+</td><td style="color:var(--rh-green-light)">Yes &mdash; NTRU-based hybrid</td></tr>
+        <tr><td>3 (classical)</td><td><code>curve25519-sha256</code></td><td>OpenSSH 6.5+</td><td style="color:var(--rh-orange)">No</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════ THREATS ═══════════════════ -->
+<section id="threats">
+  <h2>Threat &amp; Mitigation Status</h2>
+  <p>STRIDE threat assessment across both TLS proxy and SSH bastion patterns. 33 threats identified &mdash; here's what the PoC already mitigates vs. what needs production hardening.</p>
+
+  <div class="risk-meters">
+    <div class="risk-meter critical"><div class="count">5</div><div class="level">Critical</div></div>
+    <div class="risk-meter high"><div class="count">15</div><div class="level">High</div></div>
+    <div class="risk-meter medium"><div class="count">10</div><div class="level">Medium</div></div>
+    <div class="risk-meter low"><div class="count">3</div><div class="level">Low</div></div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot mitigated"></div>Mitigated in PoC</div>
+    <div class="legend-item"><div class="legend-dot production"></div>Production hardening needed</div>
+  </div>
+
+  <h3>TLS Proxy Threats</h3>
+  <div class="threat-grid">
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">In PoC</span> <span class="badge badge-high">High</span> D1: TLS Handshake Flood</div>
+      <div class="threat-desc">Rate limiting: nginx <code>limit_req 10r/s</code>, HAProxy stick-table <code>20 req/10s</code>. Mitigates ML-KEM handshake amplification.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">In PoC</span> <span class="badge badge-medium">Med</span> D2: Slowloris / Slow POST</div>
+      <div class="threat-desc">Timeout tuning: <code>proxy_connect_timeout 5s</code>, <code>proxy_read_timeout 30s</code> (nginx). HAProxy: <code>timeout client 30s</code>.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">In PoC</span> <span class="badge badge-high">High</span> S1: Rogue Proxy (partial)</div>
+      <div class="threat-desc">HSTS headers with 2-year max-age set in nginx and HAProxy. Full mitigation requires cert pinning + DNSSEC.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">In PoC</span> <span class="badge badge-medium">Med</span> I5: Error Message Disclosure</div>
+      <div class="threat-desc">nginx: <code>server_tokens off</code> + custom JSON error pages. HAProxy: <code>del-header Server</code>.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">In PoC</span> <span class="badge badge-high">High</span> E2: Process Escalation to Root</div>
+      <div class="threat-desc">nginx runs as non-root on port 8443. stunnel drops to <code>nobody:nobody</code>. HAProxy default uid 99.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">In PoC</span> <span class="badge badge-high">High</span> I2: CA Key Exposure (partial)</div>
+      <div class="threat-desc">CA key deleted after cert signing in <code>generate-certs.sh</code>. Production: use HSM-backed RHCS.</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Prod</span> <span class="badge badge-critical">Crit</span> E1: Container Escape</div>
+      <div class="threat-desc">Needs: SELinux enforcing, seccomp profiles, rootless podman, no <code>--privileged</code>. PoC uses <code>--security-opt=label=disable</code> for testing.</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Prod</span> <span class="badge badge-critical">Crit</span> T2: Image Tampering</div>
+      <div class="threat-desc">Needs: Image signing with cosign/sigstore, admission policies. PoC images are unsigned.</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Prod</span> <span class="badge badge-high">High</span> I1: HNDL on Internal Link</div>
+      <div class="threat-desc">Proxy-to-backend is plaintext HTTP. Needs mTLS or IPsec on internal segment. Backend can't do PQC &mdash; accepted transitional risk.</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Prod</span> <span class="badge badge-high">High</span> I2: Key on Filesystem</div>
+      <div class="threat-desc">TLS private key mounted as file volume. Production: TPM 2.0 or HSM storage, SEV-SNP memory encryption.</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Prod</span> <span class="badge badge-high">High</span> S2: Rogue Backend</div>
+      <div class="threat-desc">No mTLS between proxy and backend. Needs mutual TLS or at minimum backend cert verification.</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Prod</span> <span class="badge badge-high">High</span> D3: Backend Cascade</div>
+      <div class="threat-desc">HAProxy has health checks (<code>fall 3 rise 2</code>). nginx and stunnel lack backend health monitoring &mdash; add circuit breakers.</div>
+    </div>
+  </div>
+
+  <h3>SSH Bastion Threats</h3>
+  <div class="threat-grid">
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">In PoC</span> <span class="badge badge-high">High</span> SB-T3: Agent Forwarding Hijack</div>
+      <div class="threat-desc"><code>AllowAgentForwarding no</code> in sshd_config.bastion. Prevents credential leakage through compromised bastion.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">In PoC</span> <span class="badge badge-high">High</span> SB-D2: Brute-Force Auth</div>
+      <div class="threat-desc"><code>MaxAuthTries 3</code> + <code>PasswordAuthentication no</code> (key-only). Production should add fail2ban.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">In PoC</span> <span class="badge badge-high">High</span> SB-R1: Missing Audit Trail</div>
+      <div class="threat-desc"><code>LogLevel VERBOSE</code> captures kex algorithms, auth methods, connection details. Production: add <code>pam_tty_audit</code> + SIEM shipping.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">In PoC</span> <span class="badge badge-medium">Med</span> SB-D3: Connection Exhaustion</div>
+      <div class="threat-desc"><code>MaxSessions 10</code>, <code>ClientAliveInterval 300</code>, <code>ClientAliveCountMax 3</code> expire idle sessions.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">In PoC</span> Various hardening</div>
+      <div class="threat-desc"><code>PermitRootLogin no</code>, <code>X11Forwarding no</code>, <code>GSSAPIAuthentication no</code>, <code>KbdInteractiveAuthentication no</code>, <code>LoginGraceTime 30</code></div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Prod</span> <span class="badge badge-critical">Crit</span> SB-E1: Bastion Shell Escape</div>
+      <div class="threat-desc">Needs: SELinux enforcing, seccomp profile, <code>ForceCommand</code> to restrict to ProxyJump only (no interactive shell).</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Prod</span> <span class="badge badge-critical">Crit</span> SB-E3: Lateral Movement</div>
+      <div class="threat-desc">Compromised bastion can reach all backends. Needs: network microsegmentation, time-limited SSH certs, explicit nftables ACLs per backend.</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Prod</span> <span class="badge badge-critical">Crit</span> SB-T2: authorized_keys Injection</div>
+      <div class="threat-desc">PoC uses local authorized_keys. Production: IdM/LDAP-backed SSH auth, read-only home directories, system-managed key paths.</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Prod</span> <span class="badge badge-high">High</span> SB-E2: Privilege via Forwarding</div>
+      <div class="threat-desc">AllowTcpForwarding is unrestricted. Needs: per-user <code>Match</code> blocks limiting forwarding to authorized destinations only.</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Prod</span> <span class="badge badge-high">High</span> SB-S1: Rogue Bastion</div>
+      <div class="threat-desc">PoC uses basic host keys. Production: SSH CA for host certificates, host key pinning via known_hosts.</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Prod</span> <span class="badge badge-medium">Med</span> SB-D1: ML-KEM Handshake Flood</div>
+      <div class="threat-desc">No <code>MaxStartups</code> in PoC. Production: <code>MaxStartups 10:30:60</code>, nftables rate limiting on SSH port.</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Prod</span> <span class="badge badge-medium">Med</span> SB-R2: No Command Audit</div>
+      <div class="threat-desc">No ForceCommand or session recording. Production: <code>ForceCommand</code> wrapper or tlog session recording.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════ COMPARISON ═══════════════════ -->
+<section id="comparison">
+  <h2>Pattern Comparison</h2>
+
+  <table>
+    <tr>
+      <th></th>
+      <th>nginx</th>
+      <th>HAProxy</th>
+      <th>stunnel</th>
+      <th>SSH Bastion</th>
+    </tr>
+    <tr>
+      <td><strong>Protocol</strong></td>
+      <td>HTTP/HTTPS</td>
+      <td>HTTP + TCP</td>
+      <td>Any TCP</td>
+      <td>SSH</td>
+    </tr>
+    <tr>
+      <td><strong>PQC Algorithm</strong></td>
+      <td><code>X25519MLKEM768</code></td>
+      <td><code>X25519MLKEM768</code></td>
+      <td><code>X25519MLKEM768</code></td>
+      <td><code>mlkem768x25519-sha256</code></td>
+    </tr>
+    <tr>
+      <td><strong>Crypto Library</strong></td>
+      <td>OpenSSL 3.5+</td>
+      <td>OpenSSL 3.5+</td>
+      <td>OpenSSL 3.5+</td>
+      <td>OpenSSH 10.2 (libcrypto)</td>
+    </tr>
+    <tr>
+      <td><strong>Config Directive</strong></td>
+      <td><code>ssl_ecdh_curve</code></td>
+      <td><code>curves</code> in <code>bind</code></td>
+      <td><code>curves =</code></td>
+      <td><code>KexAlgorithms</code></td>
+    </tr>
+    <tr>
+      <td><strong>Rate Limiting</strong></td>
+      <td>limit_req 10r/s</td>
+      <td>stick-table 20/10s</td>
+      <td>None (use firewall)</td>
+      <td>MaxAuthTries 3</td>
+    </tr>
+    <tr>
+      <td><strong>Health Checks</strong></td>
+      <td>None built-in</td>
+      <td>httpchk + fall/rise</td>
+      <td>None built-in</td>
+      <td>N/A (ProxyJump)</td>
+    </tr>
+    <tr>
+      <td><strong>Non-Root</strong></td>
+      <td>Port 8443, USER nginx</td>
+      <td>Default uid 99</td>
+      <td>setuid nobody</td>
+      <td>sshd (privilege separation)</td>
+    </tr>
+    <tr>
+      <td><strong>Session Tickets</strong></td>
+      <td>Disabled</td>
+      <td>Disabled</td>
+      <td>sessionCacheSize=0</td>
+      <td>N/A (SSH kex)</td>
+    </tr>
+    <tr>
+      <td><strong>Best For</strong></td>
+      <td>Web apps, APIs</td>
+      <td>Mixed, load balancing</td>
+      <td>LDAP, DB, raw TCP</td>
+      <td>Admin shell, SCP, SFTP</td>
+    </tr>
+    <tr>
+      <td><strong>Test Count</strong></td>
+      <td>3</td>
+      <td>3</td>
+      <td>4</td>
+      <td>4</td>
+    </tr>
+  </table>
+
+  <h3>When to Use Which</h3>
+  <table>
+    <tr><th>Scenario</th><th>Pattern</th><th>Why</th></tr>
+    <tr><td>Web application on RHEL 7</td><td>nginx</td><td>HTTP-native, familiar config, HSTS/security headers</td></tr>
+    <tr><td>LDAPS to 389-ds on RHEL 8</td><td>HAProxy (TCP mode) or stunnel</td><td>Protocol-agnostic TLS wrapping for non-HTTP</td></tr>
+    <tr><td>Multiple backends, load balancing</td><td>HAProxy</td><td>Built-in health checks, round-robin, stick-tables</td></tr>
+    <tr><td>Database TLS (MariaDB, PostgreSQL)</td><td>stunnel</td><td>Simplest raw TCP wrap, no HTTP layer</td></tr>
+    <tr><td>Admin SSH to RHEL 6/7/8 fleet</td><td>SSH Bastion</td><td>ProxyJump, ML-KEM kex, no backend changes</td></tr>
+    <tr><td>Mixed environment (web + SSH)</td><td>nginx/HAProxy + SSH Bastion</td><td>TLS proxy for data plane, bastion for management plane</td></tr>
+  </table>
+</section>
+
+<footer>
+  <strong>RH Only</strong> &mdash; PQC Proxy + Bastion PoC &bull; github.com/Amy-Ra-lph/pqc-proxy-poc &bull; 2026-12-10<br>
+  Red Hat Enterprise Linux &bull; RHEL Security &amp; IdM
+</footer>
+
+<div class="confidential">RH ONLY &mdash; INTERNAL USE</div>
+
+<script>
+// Sticky nav active state
+const sections = document.querySelectorAll('section, .hero');
+const navLinks = document.querySelectorAll('nav a');
+window.addEventListener('scroll', () => {
+  let current = '';
+  sections.forEach(s => {
+    const top = s.offsetTop - 80;
+    if (scrollY >= top) current = s.getAttribute('id');
+  });
+  navLinks.forEach(a => {
+    a.classList.remove('active');
+    if (a.getAttribute('href') === '#' + current) a.classList.add('active');
+  });
+});
+</script>
+</body>
+</html>
