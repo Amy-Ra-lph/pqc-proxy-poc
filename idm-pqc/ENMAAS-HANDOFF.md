@@ -1,8 +1,6 @@
 # IdM PQC Patterns — EnMaaS / idm-ci Handoff
 
-**Classification:** RH Only
 **Date:** 2026-12-10
-**Owner:** afarley
 **Design doc:** [IDM-PQC-PATTERNS.md](../docs/IDM-PQC-PATTERNS.md)
 
 ---

@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — Test 1 (handoff): LDAP operations through the PQC tunnel.
+# Test 1 (handoff): LDAP operations through the PQC tunnel.
 # Runs on: any configured legacy client (both modes) or a RHEL 10 baseline host.
 # Mode-agnostic: reads the effective LDAP URI from /etc/openldap/ldap.conf.
 # Exit code = number of failed checks.

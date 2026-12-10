@@ -1,6 +1,5 @@
 # Why Not Backport PQC to RHEL 8?
 
-**Classification:** RH Only  
 **Date:** 2026-12-10  
 **Context:** A customer requested backporting PQC-capable OpenSSL/OpenSSH to RHEL 8 to mitigate harvest-now-decrypt-later (HNDL) risk. A proof-of-concept demonstrated that rebuilding RHEL 10 OpenSSL and OpenSSH SRPMs in a RHEL 8.10 buildroot produces a working SSH server capable of ML-KEM key exchange. This document evaluates why that approach carries unacceptable production risk and how the reverse proxy/bastion architecture achieves equivalent HNDL protection without modifying RHEL 8.
 

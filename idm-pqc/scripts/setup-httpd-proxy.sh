@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — Apache PQC reverse proxy with S4U2Proxy (Pattern 2).
+# Apache PQC reverse proxy with S4U2Proxy (Pattern 2).
 # Runs on: pqc-proxy (RHEL 10.2). Idempotent — safe to re-run.
 # Consumes (pre-staged on this host by the runner, or scp'd from the idm
 # host): /root/http-proxy.keytab, /root/http-proxy.pem, /root/http-proxy-key.pem

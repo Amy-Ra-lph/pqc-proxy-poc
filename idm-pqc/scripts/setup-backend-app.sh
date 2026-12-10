@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — SPNEGO-authenticated backend web app.
+# SPNEGO-authenticated backend web app.
 # Runs on: backend-app (RHEL 8.x). Idempotent — safe to re-run.
 # Consumes: /root/http-app.keytab (staged here by the runner or scp'd from
 # the idm host, where setup-delegation-rules.sh created it).
@@ -61,7 +61,7 @@ install -m 640 -o root -g apache /root/http-app.keytab /etc/httpd/keytab/app.key
 install -d -m 755 /var/www/cgi-bin
 cat > /var/www/cgi-bin/whoami.cgi <<'EOF'
 #!/bin/bash
-# RH Only — authenticated-identity endpoint for the delegation test.
+# Authenticated-identity endpoint for the delegation test.
 # REMOTE_USER is the canonical CGI variable; GSS_NAME (mod_auth_gssapi
 # subprocess env) is the fallback — not guaranteed to reach CGI on all builds.
 echo "Content-Type: text/plain"
@@ -84,7 +84,7 @@ fi
 
 # --- vhost -------------------------------------------------------------------
 cat > /etc/httpd/conf.d/pqc-backend.conf <<EOF
-# RH Only — SPNEGO backend for the PQC delegation test (classical TLS-free
+# SPNEGO backend for the PQC delegation test (classical TLS-free
 # hop; the PQC terminates at the proxy). Remote backend segment only.
 <VirtualHost *:80>
     ServerName ${APP_HOST}

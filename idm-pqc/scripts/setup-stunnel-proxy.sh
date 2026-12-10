@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — centralized tunnel proxy for legacy IdM clients.
+# Centralized tunnel proxy for legacy IdM clients.
 # Runs on: pqc-proxy (RHEL 10.2). Idempotent — safe to re-run.
 # Produces:
 #   - stunnel-proxy service: classical ingress 636/7088 chained through

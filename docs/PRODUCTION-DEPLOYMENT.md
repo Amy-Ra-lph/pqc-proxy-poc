@@ -1,6 +1,5 @@
 # PQC Reverse Proxy — Production Deployment Guide
 
-**Classification:** RH Only  
 **Date:** 2026-12-10  
 **Scope:** Production-grade deployment of PQC reverse proxy patterns (nginx, HAProxy, stunnel) on RHEL 10.2+ bootc for protecting legacy RHEL 6/7/8 backends  
 **Audience:** Infrastructure architects, security engineers, platform teams deploying PQC proxy at scale

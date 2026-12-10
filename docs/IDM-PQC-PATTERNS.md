@@ -1,6 +1,5 @@
 # IdM PQC Patterns — Protecting Legacy Kerberos and LDAP
 
-**Classification:** RH Only
 **Date:** 2026-12-10
 **Scope:** PQC-aware patterns for legacy RHEL 6/7/8 clients enrolled in FreeIPA/IdM — protecting Kerberos, LDAP, and certificate operations against harvest-now-decrypt-later attacks
 **Related:** [THREAT-ASSESSMENT.md](THREAT-ASSESSMENT.md) | [WHY-NOT-BACKPORT.md](WHY-NOT-BACKPORT.md) | [architecture.html](architecture.html)

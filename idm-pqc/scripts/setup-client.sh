@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — legacy client setup for the IdM PQC testbed.
+# Legacy client setup for the IdM PQC testbed.
 # Runs on: legacy-client-6/7/8 (RHEL 6/7/8), optionally RHEL 10 baseline host.
 # Usage: setup-client.sh <centralized|strict> [--with-sssd]
 #
@@ -186,7 +186,7 @@ EOF
         # RHEL 6: plain init script fallback
         cat > /etc/init.d/stunnel-client-strict <<'EOF'
 #!/bin/bash
-# RH Only — minimal init wrapper for stunnel client mode (RHEL 6)
+# Minimal init wrapper for stunnel client mode (RHEL 6)
 case "$1" in
   start) /usr/bin/stunnel /etc/stunnel/idm-pqc-client.conf & ;;
   stop)  pkill -f "idm-pqc-client.conf" 2>/dev/null ;;

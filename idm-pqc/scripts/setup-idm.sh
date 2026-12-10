@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — IdM server install for the IdM PQC EnMaaS testbed.
+# IdM server install for the IdM PQC EnMaaS testbed.
 # Runs on: idm-server (RHEL 10.2). Idempotent — safe to re-run.
 set -euo pipefail
 

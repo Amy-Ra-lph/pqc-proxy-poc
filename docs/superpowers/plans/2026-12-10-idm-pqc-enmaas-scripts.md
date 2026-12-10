@@ -8,7 +8,7 @@
 
 **Tech Stack:** bash (`set -euo pipefail`), stunnel ≥5.80 / OpenSSL ≥3.5 (RHEL 10.2 side), socat, FreeIPA `ipa` CLI, Apache httpd + mod_ssl + mod_auth_gssapi, sssd, krb5-workstation, openldap-clients.
 
-**Spec:** `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/ENMAAS-HANDOFF.md` (requirements + topology sketch) and `/home/afarley/DevSpace/pqc-proxy-poc/docs/IDM-PQC-PATTERNS.md` §2 (Pattern 1 configs), §3 (Pattern 2 configs). The plan argues from both; executors read both.
+**Spec:** `idm-pqc/ENMAAS-HANDOFF.md` (requirements + topology sketch) and `docs/IDM-PQC-PATTERNS.md` §2 (Pattern 1 configs), §3 (Pattern 2 configs). The plan argues from both; executors read both.
 
 ## Global Constraints
 
@@ -20,7 +20,7 @@
 - Test scripts print `✓/✗ NAME` results with pass/fail counters and exit with the fail count, matching `stunnel-pqc/test.sh` conventions.
 - No silent success: every test checks explicit output markers before printing ✓ (poc verification rules).
 - Scripts run on target VMs via idm-ci provisioning; they must not assume a git checkout on the VM — each script is self-contained or sources `scripts/common.sh` shipped alongside it.
-- Classification header comment `# RH Only` in every file.
+- Descriptive header comment in every file.
 
 ## Review Focus
 
@@ -37,7 +37,7 @@
 ### Task 1: Shared environment helper — `scripts/common.sh`
 
 **Files:**
-- Create: `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/scripts/common.sh`
+- Create: `idm-pqc/scripts/common.sh`
 
 **Interfaces:**
 - Produces (sourced by every later script):
@@ -51,7 +51,7 @@
 ### Task 2: IdM server install — `scripts/setup-idm.sh`
 
 **Files:**
-- Create: `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/scripts/setup-idm.sh`
+- Create: `idm-pqc/scripts/setup-idm.sh`
 
 **Interfaces:**
 - Consumes: `common.sh` (all vars, `require_host "$IDM_HOST"`, `ensure_etchosts`).
@@ -64,7 +64,7 @@
 ### Task 3: Server-side stunnel (IdM host) — `scripts/setup-stunnel-server.sh`
 
 **Files:**
-- Create: `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/scripts/setup-stunnel-server.sh`
+- Create: `idm-pqc/scripts/setup-stunnel-server.sh`
 - Create: `config/stunnel-server.conf` (drop-in template rendered by the script)
 
 **Interfaces:**
@@ -78,7 +78,7 @@
 ### Task 4: Centralized tunnel proxy — `scripts/setup-stunnel-proxy.sh`
 
 **Files:**
-- Create: `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/scripts/setup-stunnel-proxy.sh`
+- Create: `idm-pqc/scripts/setup-stunnel-proxy.sh`
 - Create: `config/stunnel-proxy.conf` (template)
 
 **Interfaces:**
@@ -98,7 +98,7 @@
 ### Task 5: Legacy client setup — `scripts/setup-client.sh`
 
 **Files:**
-- Create: `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/scripts/setup-client.sh`
+- Create: `idm-pqc/scripts/setup-client.sh`
 
 **Interfaces:**
 - Consumes: `common.sh` vars; proxy listeners from Task 4.
@@ -116,7 +116,7 @@
 ### Task 6: Delegation rules — `scripts/setup-delegation-rules.sh`
 
 **Files:**
-- Create: `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/scripts/setup-delegation-rules.sh`
+- Create: `idm-pqc/scripts/setup-delegation-rules.sh`
 
 **Interfaces:**
 - Consumes: Task 2 IdM + admin cred; `common.sh` vars.
@@ -129,7 +129,7 @@
 ### Task 7: PQC delegation proxy (httpd) — `scripts/setup-httpd-proxy.sh`
 
 **Files:**
-- Create: `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/scripts/setup-httpd-proxy.sh`
+- Create: `idm-pqc/scripts/setup-httpd-proxy.sh`
 - Create: `config/httpd-proxy.conf` (template)
 
 **Interfaces:**
@@ -143,7 +143,7 @@
 ### Task 8: Backend app — `scripts/setup-backend-app.sh`
 
 **Files:**
-- Create: `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/scripts/setup-backend-app.sh`
+- Create: `idm-pqc/scripts/setup-backend-app.sh`
 
 **Interfaces:**
 - Consumes: `common.sh`; keytab `HTTP/app.example.test` fetched from idm host.
@@ -156,7 +156,7 @@
 ### Task 9: LDAP tunnel test — `scripts/test-ldap-tunnel.sh`
 
 **Files:**
-- Create: `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/scripts/test-ldap-tunnel.sh`
+- Create: `idm-pqc/scripts/test-ldap-tunnel.sh`
 
 **Interfaces:**
 - Consumes: `common.sh` (`wait_port`, `result`), Task 4 proxy, Task 2 test user `alice`; port 636.
@@ -172,7 +172,7 @@
 ### Task 10: KDC tunnel test — `scripts/test-kinit-tunnel.sh`
 
 **Files:**
-- Create: `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/scripts/test-kinit-tunnel.sh`
+- Create: `idm-pqc/scripts/test-kinit-tunnel.sh`
 
 **Interfaces:**
 - Consumes: `common.sh`, Task 5 client krb5 config, Task 3/4 tunnel; `alice`.
@@ -188,7 +188,7 @@
 ### Task 11: Delegation test — `scripts/test-delegation.sh`
 
 **Files:**
-- Create: `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/scripts/test-delegation.sh`
+- Create: `idm-pqc/scripts/test-delegation.sh`
 
 **Interfaces:**
 - Consumes: `common.sh`, Tasks 6–8; alice with valid TGT (script runs `kinit` first, exits ✗ if kinit fails).
@@ -204,7 +204,7 @@
 ### Task 12: Perf baseline — `scripts/test-perf.sh`
 
 **Files:**
-- Create: `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/scripts/test-perf.sh`
+- Create: `idm-pqc/scripts/test-perf.sh`
 
 **Interfaces:**
 - Consumes: `common.sh`; alice; both direct (`ldaps://idm.example.test` — reachable only from RHEL 10.2/PQC-capable hosts, so script takes `$1 = host-mode: legacy|pqc-native`) and tunneled paths.
@@ -217,11 +217,11 @@
 ### Task 13: Master runner — `scripts/validate-idm-pqc.sh`
 
 **Files:**
-- Create: `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/scripts/validate-idm-pqc.sh`
+- Create: `idm-pqc/scripts/validate-idm-pqc.sh`
 
 **Interfaces:**
 - Consumes: Tasks 9–12 test scripts; `common.sh`.
-- Produces: orchestrator in the style of `validate-all.sh`: takes target host-map (which VM plays which role) from env `CLIENT7`, `CLIENT8`, `CLIENT10`, `PROXY`, `IDM`, `APP` (ssh via `~/.ssh/idm_ci_key` per poc rules); ssh-distributes each setup script to its role host, runs it, requires the script's explicit READY marker (never silence); then runs each test script on its client; aggregates pass/fail counts per test; writes `/home/afarley/EnMaaS/poc/RESULTS.md` section per CLAUDE.md output format; exit = total fails.
+- Produces: orchestrator in the style of `validate-all.sh`: takes target host-map (which VM plays which role) from env `CLIENT7`, `CLIENT8`, `CLIENT10`, `PROXY`, `IDM`, `APP` (ssh via `~/.ssh/idm_ci_key` per poc rules); ssh-distributes each setup script to its role host, runs it, requires the script's explicit READY marker (never silence); then runs each test script on its client; aggregates pass/fail counts per test; writes `RESULTS.md` section per CLAUDE.md output format; exit = total fails.
 
 - [ ] **Step 1:** Write script: dispatch map ssh host roles → scripts; `set -euo pipefail` off for the aggregation phase so one failed test doesn't abort the matrix.
 - [ ] **Step 2:** `bash -n` + `shellcheck`.
@@ -230,9 +230,9 @@
 ### Task 14: Topology file + handoff status update
 
 **Files:**
-- Create: `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/idm-ci-topology.yaml`
-- Modify: `/home/afarley/DevSpace/pqc-proxy-poc/idm-pqc/ENMAAS-HANDOFF.md:255-265` (status table: TODO → DONE, script paths)
-- Create: `/home/afarley/EnMaaS/poc/RESULTS.md` entry (script set built, static checks pending/done, E2E pending idm-ci VMs)
+- Create: `idm-pqc/idm-ci-topology.yaml`
+- Modify: `idm-pqc/ENMAAS-HANDOFF.md:255-265` (status table: TODO → DONE, script paths)
+- Create: `RESULTS.md` entry (script set built, static checks pending/done, E2E pending idm-ci VMs)
 
 **Interfaces:**
 - Consumes: all scripts; handoff topology sketch (lines 149–211).

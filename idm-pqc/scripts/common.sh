@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — shared helpers for IdM PQC EnMaaS scripts
+# Shared helpers for IdM PQC EnMaaS scripts
 # shellcheck disable=SC2034  # vars below are the sourced contract used by
 #                            # every sibling script; standalone analysis can't
 #                            # see consumers, hence file-level suppression.

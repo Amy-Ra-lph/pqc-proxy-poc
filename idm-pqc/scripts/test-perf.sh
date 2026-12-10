@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — Test 6 (handoff): PQC overhead baseline for IdM operations.
+# Test 6 (handoff): PQC overhead baseline for IdM operations.
 # Runs on: configured client. Compares tunneled vs direct LDAP searches and
 # kinit operations (median per-op latency).
 # Usage: [PERF_N=<ldap iterations>] [PERF_KN=<kinit iterations>] test-perf.sh
