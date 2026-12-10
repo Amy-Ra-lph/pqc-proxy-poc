@@ -1,2 +1,6 @@
 certs/
 .superpowers/
+docs/superpowers/
+plan.json
+*.pptx
+qa/
