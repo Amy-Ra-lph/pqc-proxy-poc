@@ -4,7 +4,7 @@
 
 **Goal:** Build and validate three PQC-capable reverse proxy patterns (nginx, HAProxy, stunnel) that protect legacy RHEL 6/7/8 backends with post-quantum TLS termination.
 
-**Architecture:** Each proxy runs on a modern OS (Fedora 44 for testing, RHEL 10.1 for production bootc images) with OpenSSL 3.5+ providing native ML-KEM support. The proxy terminates PQC TLS (hybrid X25519MLKEM768) on the client side and re-encrypts with classical TLS to the legacy backend. A Python backend simulator stands in for RHEL 6/7/8. All testing via podman containers on a shared network.
+**Architecture:** Each proxy runs on a modern OS (Fedora 44 for testing, RHEL 10.2+ for production bootc images) with OpenSSL 3.5+ providing native ML-KEM support. The proxy terminates PQC TLS (hybrid X25519MLKEM768) on the client side and re-encrypts with classical TLS to the legacy backend. A Python backend simulator stands in for RHEL 6/7/8. All testing via podman containers on a shared network.
 
 **Tech Stack:** OpenSSL 3.5.9, podman 5.8.9, Fedora 44 containers, nginx, HAProxy, stunnel, Python 3 (backend sim), bash (test scripts)
 
@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Base image for testable containers: `registry.fedoraproject.org/fedora:44` (ships OpenSSL 3.5)
-- Base image for bootc Containerfiles: `quay.io/fedora/fedora-bootc:44` (testable), `registry.redhat.io/rhel10/rhel-bootc:10.1` (production target, requires subscription)
+- Base image for bootc Containerfiles: `quay.io/fedora/fedora-bootc:44` (testable), `registry.redhat.io/rhel10/rhel-bootc:10.2` (production target, requires subscription)
 - PQC key exchange algorithm: `X25519MLKEM768` (hybrid, FIPS-compatible curve component)
 - Certs: classical ECDSA P-256 for proxy TLS certs (broadest client compatibility). ML-DSA certs noted as future option via RHCS but not in scope for this PoC
 - Podman network name: `pqc-proxy-test`
@@ -128,7 +128,7 @@ Expected: All three checks PASS — PQC negotiation confirmed, classical fallbac
 
 - [ ] **Step 5: Write `Containerfile.bootc`**
 
-Target: `quay.io/fedora/fedora-bootc:44` base. Same nginx config. Embeds certs in image (not mounted). Includes `update-crypto-policies --set DEFAULT:PQ` for systems where DEFAULT doesn't include PQC. Comments explaining RHEL 10.1 base swap.
+Target: `quay.io/fedora/fedora-bootc:44` base. Same nginx config. Embeds certs in image (not mounted). Includes `update-crypto-policies --set DEFAULT:PQ` for systems where DEFAULT doesn't include PQC. Comments explaining RHEL 10.2+ base swap.
 
 - [ ] **Step 6: Commit**
 

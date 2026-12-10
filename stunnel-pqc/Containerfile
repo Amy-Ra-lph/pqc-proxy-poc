@@ -1,5 +1,12 @@
 FROM registry.fedoraproject.org/fedora:44
 RUN dnf install -y stunnel && dnf clean all
+
 COPY stunnel.conf /etc/stunnel/stunnel.conf
+
+# stunnel drops privileges via setuid/setgid in config
+# but needs cert dir readable by nobody
+RUN mkdir -p /etc/stunnel/certs && \
+    chown -R nobody:nobody /etc/stunnel/certs
+
 EXPOSE 8445
 CMD ["stunnel", "/etc/stunnel/stunnel.conf"]

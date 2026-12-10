@@ -30,13 +30,13 @@ bash "$PROJECT_DIR/common/setup-network.sh"
 
 # Build
 echo "Building nginx PQC image..."
-podman build -t "$PROXY_NAME" "$SCRIPT_DIR" 2>&1 | tail -1
+podman build --security-opt=label=disable -t "$PROXY_NAME" "$SCRIPT_DIR" 2>&1 | tail -1
 
 # Run
 podman rm -f "$PROXY_NAME" 2>/dev/null || true
 podman run -d --name "$PROXY_NAME" \
     --network "$NETWORK" \
-    -p "${PROXY_PORT}:443" \
+    -p "${PROXY_PORT}:8443" \
     --security-opt=label=disable \
     -v "${PROJECT_DIR}/certs:/etc/pki/tls:ro" \
     "$PROXY_NAME"

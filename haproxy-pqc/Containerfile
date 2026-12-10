@@ -1,3 +1,5 @@
 FROM docker.io/library/haproxy:latest
 COPY haproxy.cfg /usr/local/etc/haproxy/haproxy.cfg
+
+# haproxy image already runs as non-root (uid 99)
 EXPOSE 8443

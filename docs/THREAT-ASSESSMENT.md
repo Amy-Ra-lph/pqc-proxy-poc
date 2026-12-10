@@ -14,7 +14,7 @@
                     (PQC-protected)                     (classical/plaintext)
                           │                                   │
   External Client ──[TLS 1.3 X25519MLKEM768]──▸ PQC Proxy ──[HTTP/classical TLS]──▸ Legacy Backend
-  (browser, API)          │                    (RHEL 10.1)    │                     (RHEL 6/7/8)
+  (browser, API)          │                    (RHEL 10.2+)   │                     (RHEL 6/7/8)
                           │                                   │
                     Public/untrusted                    Internal/trusted network
                     network segment                    segment (VLAN/firewall)

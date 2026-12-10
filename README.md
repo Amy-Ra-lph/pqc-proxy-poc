@@ -3,7 +3,7 @@
 Post-quantum cryptography (PQC) reverse proxy patterns for protecting legacy RHEL 6/7/8 systems. Each proxy terminates PQC-capable TLS (ML-KEM hybrid key exchange) on the client side and connects to the legacy backend with classical TLS or plaintext.
 
 ```
-Client ──[X25519MLKEM768 TLS 1.3]──▸ PQC Proxy (RHEL 10.1) ──[classical]──▸ RHEL 6/7/8
+Client ──[X25519MLKEM768 TLS 1.3]──▸ PQC Proxy (RHEL 10.2+) ──[classical]──▸ RHEL 6/7/8
 ```
 
 ## Why

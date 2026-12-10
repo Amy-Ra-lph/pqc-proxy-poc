@@ -38,8 +38,15 @@ cat "$CERT_DIR/proxy.crt" "$CERT_DIR/proxy.key" > "$CERT_DIR/proxy.pem"
 
 rm -f "$CERT_DIR/proxy.csr" "$CERT_DIR/ca.srl"
 
+# Remove CA private key — no longer needed after signing
+rm -f "$CERT_DIR/ca.key"
+
+# Make certs readable by non-root container users (PoC only —
+# production uses certmonger/HSM with proper ownership)
+chmod 644 "$CERT_DIR"/*.crt "$CERT_DIR"/*.key "$CERT_DIR"/*.pem
+
 echo "=== Certs generated in $CERT_DIR ==="
-echo "  ca.crt     — CA certificate"
+echo "  ca.crt     — CA certificate (CA key removed after signing)"
 echo "  proxy.crt  — proxy certificate (signed by CA)"
 echo "  proxy.key  — proxy private key"
 echo "  proxy.pem  — combined cert+key for HAProxy"

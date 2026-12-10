@@ -17,6 +17,8 @@ COPY stunnel.conf /etc/stunnel/stunnel.conf
 # Embed certs (replace with real certs for production)
 COPY --from=certs proxy.crt /etc/stunnel/certs/proxy.crt
 COPY --from=certs proxy.key /etc/stunnel/certs/proxy.key
+RUN chown -R nobody:nobody /etc/stunnel/certs && \
+    chmod 0400 /etc/stunnel/certs/proxy.key
 
 RUN update-crypto-policies --set DEFAULT:PQ 2>/dev/null || true
 

@@ -101,14 +101,14 @@ Note: ML-DSA certs require clients that support PQ signature verification. Use c
 
 ## 4. Crypto Policy Configuration
 
-### RHEL 10.1+
+### RHEL 10.2+
 
 PQC is enabled in the DEFAULT crypto policy. No action needed. The proxy's OpenSSL will offer ML-KEM groups automatically.
 
 Verify:
 ```bash
 update-crypto-policies --show
-# Should output: DEFAULT (which includes PQC on RHEL 10.1+)
+# Should output: DEFAULT (which includes PQC on RHEL 10.2+)
 openssl list -kem-algorithms | grep MLKEM
 # Should show ML-KEM-768 and hybrids
 ```
@@ -160,7 +160,7 @@ Note: standalone ML-KEM is not yet FIPS-validated.
 Edit the `Containerfile.bootc` for your chosen proxy pattern. Swap the base image:
 ```dockerfile
 # For production:
-FROM registry.redhat.io/rhel10/rhel-bootc:10.1
+FROM registry.redhat.io/rhel10/rhel-bootc:10.2
 ```
 
 Replace the `COPY --from=certs` lines with your real certificate paths.
