@@ -1,0 +1,5 @@
+FROM registry.fedoraproject.org/fedora:44
+RUN dnf install -y stunnel && dnf clean all
+COPY stunnel.conf /etc/stunnel/stunnel.conf
+EXPOSE 8445
+CMD ["stunnel", "/etc/stunnel/stunnel.conf"]
