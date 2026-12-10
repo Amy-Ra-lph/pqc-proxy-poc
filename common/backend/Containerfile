@@ -1,0 +1,4 @@
+FROM registry.access.redhat.com/ubi10
+COPY server.py /app/server.py
+EXPOSE 8080
+CMD ["python3", "-I", "/app/server.py"]
