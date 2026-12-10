@@ -33,9 +33,9 @@ run_test() {
     fi
 }
 
-echo "╔══════════════════════════════════════════════╗"
-echo "║   PQC Reverse Proxy PoC — Full Validation   ║"
-echo "╚══════════════════════════════════════════════╝"
+echo "╔══════════════════════════════════════════════════╗"
+echo "║   PQC Proxy + Bastion PoC — Full Validation   ║"
+echo "╚══════════════════════════════════════════════════╝"
 
 # Setup shared infra
 echo ""
@@ -47,6 +47,7 @@ bash common/setup-network.sh
 run_test "nginx PQC Reverse Proxy (port 9443)" "nginx-pqc/test.sh"
 run_test "HAProxy PQC Gateway (port 9444)" "haproxy-pqc/test.sh"
 run_test "stunnel PQC Tunnel (port 9445)" "stunnel-pqc/test.sh"
+run_test "SSH PQC Bastion (port 9222)" "ssh-pqc/test.sh"
 
 # Teardown
 echo ""
@@ -78,6 +79,6 @@ if [[ "$TOTAL_FAIL" -gt 0 ]]; then
     exit 1
 else
     echo ""
-    echo "ALL TESTS PASSED — PQC key exchange verified on all three proxies"
+    echo "ALL TESTS PASSED — PQC key exchange verified on all proxies + SSH bastion"
     exit 0
 fi

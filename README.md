@@ -1,9 +1,10 @@
-# PQC Reverse Proxy PoC
+# PQC Proxy + Bastion PoC
 
-Post-quantum cryptography (PQC) reverse proxy patterns for protecting legacy RHEL 6/7/8 systems. Each proxy terminates PQC-capable TLS (ML-KEM hybrid key exchange) on the client side and connects to the legacy backend with classical TLS or plaintext.
+Post-quantum cryptography (PQC) protection for legacy RHEL 6/7/8 systems — without modifying the legacy OS. TLS reverse proxies for HTTPS/TCP and an SSH bastion for shell access, all deployable as RHEL 10.2 bootc appliances.
 
 ```
-Client ──[X25519MLKEM768 TLS 1.3]──▸ PQC Proxy (RHEL 10.2+) ──[classical]──▸ RHEL 6/7/8
+TLS:  Client ──[X25519MLKEM768 TLS 1.3]──▸ PQC Proxy (RHEL 10.2+) ──[classical]──▸ RHEL 6/7/8
+SSH:  Client ──[ML-KEM SSH]──────────────▸ PQC Bastion (RHEL 10.2+) ──[classical SSH]──▸ RHEL 6/7/8
 ```
 
 ## Why
@@ -12,15 +13,16 @@ Customers with legacy RHEL fleets face PQC compliance deadlines (PCI DSS 4.0.1, 
 
 This is a **transitional** measure — not a replacement for migration.
 
-## Three Patterns
+## Four Patterns
 
-| Pattern | Proxy | Best For | PQC Config |
-|---------|-------|----------|------------|
+| Pattern | Service | Best For | PQC Config |
+|---------|---------|----------|------------|
 | **nginx** | nginx 1.30+ | HTTP/HTTPS, web apps, REST APIs | `ssl_ecdh_curve X25519MLKEM768` |
 | **HAProxy** | HAProxy 3.5+ | Mixed HTTP + TCP, load balancing, LDAPS | `curves X25519MLKEM768:X25519:secp256r1` |
 | **stunnel** | stunnel 5.80+ | Any TCP protocol (LDAP, DB, custom) | `curves = X25519MLKEM768:X25519:prime256v1` |
+| **SSH bastion** | OpenSSH 10.2+ | Shell access, SCP, SFTP | `KexAlgorithms mlkem768x25519-sha256` |
 
-All require **OpenSSL 3.5+** (native ML-KEM support).
+TLS patterns require **OpenSSL 3.5+**. SSH bastion requires **OpenSSH 10.2+** (RHEL 10.2+).
 
 ## Prerequisites
 
@@ -41,6 +43,7 @@ Individual tests:
 bash nginx-pqc/test.sh     # nginx on port 9443
 bash haproxy-pqc/test.sh   # HAProxy on port 9444
 bash stunnel-pqc/test.sh   # stunnel on port 9445
+bash ssh-pqc/test.sh       # SSH bastion on port 9222
 ```
 
 ## What Gets Tested
@@ -52,6 +55,12 @@ Each proxy validates three things:
 3. **End-to-end proxy** — `curl` through proxy reaches the backend and returns expected JSON
 
 stunnel adds a 4th: **raw TCP passthrough** — proves protocol-agnostic PQC wrapping.
+
+The SSH bastion validates:
+1. **ML-KEM key exchange** — `mlkem768x25519-sha256` negotiation
+2. **sntrup761 fallback** — backward compatibility with OpenSSH 9.x clients
+3. **Classical fallback** — `curve25519-sha256` for legacy clients
+4. **ML-KEM preferred** — ML-KEM wins default negotiation
 
 ## Production Deployment (bootc/Image Mode)
 

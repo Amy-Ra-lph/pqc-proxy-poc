@@ -1,0 +1,32 @@
+# PQC SSH Bastion — bootc appliance image
+#
+# RHEL 10.2+ ships OpenSSH with ML-KEM key exchange support.
+# This bastion terminates PQ SSH from clients and forwards
+# to legacy RHEL 6/7/8 via classical SSH (ProxyJump pattern).
+#
+# Deploy: bootc-image-builder to create ISO/qcow2/AMI
+# Update: bootc upgrade (atomic, rollback-safe)
+
+FROM registry.redhat.io/rhel10/rhel-bootc:10.2
+
+# openssh-server is included in bootc base, but ensure latest
+RUN dnf install -y openssh-server openssh-clients && dnf clean all
+
+# Install hardened bastion sshd_config
+COPY sshd_config.bastion /etc/ssh/sshd_config
+
+# Generate host keys at build time (replace for production)
+RUN ssh-keygen -A
+
+# Ensure PQC crypto policy
+RUN update-crypto-policies --set DEFAULT:PQ 2>/dev/null || true
+
+# Create bastion user (production: use IdM/LDAP for auth)
+RUN useradd -m -s /bin/bash bastion && \
+    mkdir -p /home/bastion/.ssh && \
+    chmod 700 /home/bastion/.ssh && \
+    chown -R bastion:bastion /home/bastion/.ssh
+
+RUN systemctl enable sshd
+
+EXPOSE 22

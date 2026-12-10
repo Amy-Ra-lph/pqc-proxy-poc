@@ -1,0 +1,51 @@
+# PQC SSH Bastion — sshd_config
+#
+# This bastion host terminates PQ-capable SSH on the client side
+# and forwards to legacy RHEL 6/7/8 backends via classical SSH.
+#
+# Requires: OpenSSH 9.x+ (sntrup761) or 10.x+ (ML-KEM)
+# RHEL 10.2+ ships OpenSSH with ML-KEM support natively.
+
+# PQ key exchange algorithms — ML-KEM preferred, sntrup761 fallback,
+# then classical for clients that don't support PQ yet
+KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org
+
+# Strong host key algorithms
+HostKeyAlgorithms ssh-ed25519,rsa-sha2-512,rsa-sha2-256
+
+# Ciphers — AES-256-GCM preferred
+Ciphers aes256-gcm@openssh.com,chacha20-poly1305@openssh.com,aes256-ctr
+
+# MACs (implicit with GCM, explicit fallback)
+MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com
+
+# Bastion hardening
+PermitRootLogin no
+PasswordAuthentication no
+PubkeyAuthentication yes
+AuthorizedKeysFile .ssh/authorized_keys
+
+# Disable unused auth methods
+KbdInteractiveAuthentication no
+GSSAPIAuthentication no
+
+# Session limits
+MaxAuthTries 3
+MaxSessions 10
+LoginGraceTime 30
+
+# Logging for audit trail
+LogLevel VERBOSE
+SyslogFacility AUTH
+
+# Allow TCP forwarding for ProxyJump
+AllowTcpForwarding yes
+GatewayPorts no
+
+# Disable X11 and agent forwarding on bastion
+X11Forwarding no
+AllowAgentForwarding no
+
+# Keep alive for long sessions
+ClientAliveInterval 300
+ClientAliveCountMax 3

@@ -1,0 +1,28 @@
+# PQC SSH Client Config — ProxyJump through bastion
+#
+# Place in ~/.ssh/config on the client workstation.
+# Client must support ML-KEM (OpenSSH 10.x+) or sntrup761 (OpenSSH 9.x+).
+
+# Bastion host — PQ key exchange to the bastion
+Host pqc-bastion
+    HostName bastion.example.com
+    User admin
+    KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com
+    IdentityFile ~/.ssh/id_ed25519
+
+# Legacy RHEL 8 hosts — ProxyJump through bastion
+# Client↔bastion: ML-KEM (quantum-safe)
+# Bastion↔backend: classical SSH (segmented network)
+Host legacy-*.internal
+    ProxyJump pqc-bastion
+    User sysadmin
+
+# Legacy RHEL 7 hosts
+Host rhel7-*.internal
+    ProxyJump pqc-bastion
+    User sysadmin
+
+# Legacy RHEL 6 hosts
+Host rhel6-*.internal
+    ProxyJump pqc-bastion
+    User sysadmin

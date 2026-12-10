@@ -1,0 +1,28 @@
+# PQC SSH Bastion — test container (Fedora 44)
+#
+# Uses Fedora 44 for local testing (OpenSSH 10.2 with ML-KEM).
+# Production: use Containerfile.bootc with RHEL 10.2 bootc.
+
+FROM registry.fedoraproject.org/fedora:44
+
+RUN dnf install -y openssh-server openssh-clients && dnf clean all
+
+# Install bastion sshd_config
+COPY sshd_config.bastion /etc/ssh/sshd_config
+
+# Generate host keys
+RUN ssh-keygen -A
+
+# Create test user with password auth for PoC testing
+RUN useradd -m testuser && \
+    echo "testuser:testpass" | chpasswd && \
+    mkdir -p /home/testuser/.ssh && \
+    chmod 700 /home/testuser/.ssh && \
+    chown -R testuser:testuser /home/testuser/.ssh
+
+# Allow password auth for PoC tests (bastion config disables it;
+# override here so automated tests can connect without key setup)
+RUN sed -i 's/^PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_config
+
+EXPOSE 22
+CMD ["/usr/sbin/sshd", "-D", "-e"]
