@@ -410,6 +410,7 @@ footer {
   <a href="#overview">Overview</a>
   <a href="#architecture">Architecture</a>
   <a href="#network">Network</a>
+  <a href="#enforcement">Enforcement</a>
   <a href="#nginx">nginx</a>
   <a href="#haproxy">HAProxy</a>
   <a href="#stunnel">stunnel</a>
@@ -561,6 +562,138 @@ footer {
     <span class="key">type filter hook forward priority</span> <span class="val">0; policy drop;</span>  <span class="comment"># no routing between VLANs</span>
   }
 }
+  </div>
+</section>
+
+<!-- ═══════════════════ ENFORCEMENT ═══════════════════ -->
+<section id="enforcement">
+  <h2>Crypto Enforcement Model</h2>
+  <p>How the proxy enforces strong algorithms externally while still talking to legacy backends that only support classical crypto.</p>
+
+  <h3>Session Termination &mdash; Two Independent Connections</h3>
+  <p>The proxy does <strong>not</strong> pass through the external TLS/SSH session to the backend. It <em>terminates</em> the external session and opens a completely independent internal connection. The two legs have separate crypto configurations.</p>
+
+  <div class="arch-diagram">
+    <div class="arch-row">
+      <div class="arch-box client" style="min-width:160px">External<br>Client</div>
+      <div class="arch-arrow quantum">
+        <span class="proto">TLS 1.3 only</span>
+        <span class="proto">X25519MLKEM768 only</span>
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+      </div>
+      <div class="arch-box pqc" style="min-width:200px">
+        <strong>SESSION TERMINATES HERE</strong><br>
+        <small>Decrypted, re-encrypted</small><br>
+        <small>Two independent connections</small>
+      </div>
+      <div class="arch-arrow classical">
+        <span class="proto">HTTP plaintext</span>
+        <span class="proto">or classical TLS/SSH</span>
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+      </div>
+      <div class="arch-box backend" style="min-width:160px">Legacy<br>Backend</div>
+    </div>
+    <div style="text-align:center; margin-top:1rem; font-size:0.85rem; color:var(--text-secondary)">
+      External bind config &ne; internal connection config &mdash; they are independent
+    </div>
+  </div>
+
+  <h3>Three Layers of Enforcement</h3>
+
+  <div class="deploy-options">
+    <div class="deploy-option" style="border-color:rgba(135,187,98,0.4)">
+      <h4 style="color:var(--rh-green-light)">1. Crypto Config</h4>
+      <div class="best-for">External bind accepts PQC only</div>
+      <p>The proxy's external bind directive specifies only PQC-capable algorithms. Clients that can't negotiate ML-KEM get a handshake failure. No fallback to classical.</p>
+    </div>
+    <div class="deploy-option" style="border-color:rgba(240,171,0,0.4)">
+      <h4 style="color:var(--rh-gold)">2. Network Isolation</h4>
+      <div class="best-for">External clients can't bypass the proxy</div>
+      <p>Dual-homed proxy + nftables + VLAN segmentation. External network can reach proxy only. Backend network accepts connections from proxy's internal IP only. No bypass path.</p>
+    </div>
+    <div class="deploy-option" style="border-color:rgba(0,149,150,0.4)">
+      <h4 style="color:var(--rh-teal)">3. RHEL Crypto Policy</h4>
+      <div class="best-for">System-wide floor on the appliance</div>
+      <p><code>update-crypto-policies --set DEFAULT:PQ</code> on the proxy appliance. Sets minimum strength for all OpenSSL/OpenSSH operations. Backend leg is plaintext HTTP &mdash; policy doesn't restrict it.</p>
+    </div>
+  </div>
+
+  <h3>Default Mode vs. Strict Mode</h3>
+  <p>The PoC ships two config variants per pattern:</p>
+
+  <table>
+    <tr>
+      <th></th>
+      <th>Default (backward compatible)</th>
+      <th>Strict (PQC-only)</th>
+    </tr>
+    <tr>
+      <td><strong>File</strong></td>
+      <td><code>nginx.conf</code> / <code>haproxy.cfg</code> / <code>stunnel.conf</code> / <code>sshd_config.bastion</code></td>
+      <td><code>nginx-strict.conf</code> / <code>haproxy-strict.cfg</code> / <code>stunnel-strict.conf</code> / <code>sshd_config.strict</code></td>
+    </tr>
+    <tr>
+      <td><strong>External curves</strong></td>
+      <td><code>X25519MLKEM768:X25519:prime256v1</code></td>
+      <td><code>X25519MLKEM768</code> only</td>
+    </tr>
+    <tr>
+      <td><strong>SSH kex</strong></td>
+      <td><code>mlkem768x25519,sntrup761,curve25519</code></td>
+      <td><code>mlkem768x25519-sha256</code> only</td>
+    </tr>
+    <tr>
+      <td><strong>Classical client</strong></td>
+      <td>Falls back to X25519 / curve25519</td>
+      <td>Connection refused</td>
+    </tr>
+    <tr>
+      <td><strong>Use when</strong></td>
+      <td>Transitional &mdash; some clients don't support PQC yet</td>
+      <td>Mandate &mdash; compliance requires PQC-only (CNSA 2.0 target)</td>
+    </tr>
+  </table>
+
+  <h3>Strict Config Examples</h3>
+  <div class="cols">
+    <div>
+      <div class="config-block">
+        <span class="header-label">nginx-strict.conf &mdash; PQC-only</span>
+<span class="comment"># NO classical fallback — ML-KEM required</span>
+<span class="key">ssl_protocols</span> <span class="val">TLSv1.3</span>;
+<span class="key">ssl_ecdh_curve</span> <span class="val">X25519MLKEM768</span>;
+
+<span class="comment"># Client without ML-KEM → handshake fails</span>
+<span class="comment"># openssl s_client -groups X25519 → error</span>
+      </div>
+    </div>
+    <div>
+      <div class="config-block">
+        <span class="header-label">sshd_config.strict &mdash; PQC-only</span>
+<span class="comment"># NO classical kex — ML-KEM required</span>
+<span class="key">KexAlgorithms</span> <span class="val">mlkem768x25519-sha256</span>
+
+<span class="comment"># Client without ML-KEM → kex failure</span>
+<span class="comment"># ssh -o KexAlgorithms=curve25519 → rejected</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="config-block">
+    <span class="header-label">Why external clients can't negotiate weak algorithms</span>
+<span class="comment"># The proxy's external bind ONLY advertises PQC curves.</span>
+<span class="comment"># TLS 1.3 ClientHello must include a key_share the server accepts.</span>
+<span class="comment"># If the server only accepts X25519MLKEM768, the client MUST offer it.</span>
+<span class="comment">#</span>
+<span class="comment"># Flow with strict config:</span>
+<span class="comment">#   1. Client sends ClientHello with key_share: X25519 (classical)</span>
+<span class="comment">#   2. Server has only X25519MLKEM768 configured</span>
+<span class="comment">#   3. Server sends HelloRetryRequest asking for X25519MLKEM768</span>
+<span class="comment">#   4. Client can't → handshake_failure</span>
+<span class="comment">#</span>
+<span class="comment"># The backend connection is a SEPARATE session the proxy initiates.</span>
+<span class="comment"># It uses HTTP (no TLS) or classical SSH — independent of external policy.</span>
+<span class="comment"># External strictness does NOT affect internal communication.</span>
   </div>
 </section>
 

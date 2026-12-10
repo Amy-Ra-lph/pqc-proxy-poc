@@ -78,6 +78,19 @@ Atomic updates via `bootc upgrade` from registry. Rollback with `bootc rollback`
 **RHEL 10.2+**: PQC enabled in DEFAULT crypto policy — no additional config needed.
 **RHEL 9.8**: Run `update-crypto-policies --set DEFAULT:PQ` to enable PQC key exchange.
 
+## Strict Mode (PQC-Only)
+
+Each pattern ships a strict config variant that removes classical fallbacks — clients **must** support ML-KEM to connect:
+
+| Pattern | Default Config | Strict Config |
+|---------|---------------|---------------|
+| nginx | `nginx.conf` (ML-KEM + X25519 + P-256) | `nginx-strict.conf` (ML-KEM only) |
+| HAProxy | `haproxy.cfg` (ML-KEM + X25519 + secp256r1) | `haproxy-strict.cfg` (ML-KEM only) |
+| stunnel | `stunnel.conf` (ML-KEM + X25519 + P-256) | `stunnel-strict.conf` (ML-KEM only) |
+| SSH | `sshd_config.bastion` (ML-KEM + sntrup761 + curve25519) | `sshd_config.strict` (ML-KEM only) |
+
+Use default for transitional deployments (some clients don't support PQC yet). Use strict when compliance mandates PQC-only (CNSA 2.0 target).
+
 ## PQC Details
 
 - **Key exchange**: X25519MLKEM768 (hybrid — X25519 + ML-KEM-768)
