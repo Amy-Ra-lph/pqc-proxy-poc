@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — master test runner for the IdM PQC EnMaaS testbed.
+# Master test runner for the IdM PQC EnMaaS testbed.
 # Runs on: the WORKSTATION (needs ssh + the lab VM IPs). NOT on a test VM.
 # Style follows validate-all.sh; gates on explicit READY markers per poc rules
 # (never infer success from silence).
@@ -20,7 +20,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=SCRIPTDIR/common.sh
 source "$SCRIPT_DIR/common.sh"
 IDM_PQC_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-RESULTS_FILE="${RESULTS_FILE:-/home/afarley/EnMaaS/poc/RESULTS.md}"
+RESULTS_FILE="${RESULTS_FILE:-${HOME}/RESULTS.md}"
 RESULTS_HEADER="# Results — IdM PQC EnMaaS E2E run
 Date: $(date '+%Y-%m-%d %H:%M')
 

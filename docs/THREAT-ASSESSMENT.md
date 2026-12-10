@@ -1,6 +1,5 @@
 # PQC Reverse Proxy — Threat Assessment
 
-**Classification:** RH Only  
 **Date:** 2026-12-10  
 **Scope:** Four PQC boundary patterns — three TLS reverse proxies (nginx, HAProxy, stunnel) and one SSH bastion (OpenSSH 10.2+) — providing post-quantum protection for legacy RHEL 6/7/8 backends  
 **Method:** STRIDE threat model + residual risk analysis + compliance mapping

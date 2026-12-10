@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — Test 3 (handoff): S4U2Proxy delegation through the PQC proxy.
+# Test 3 (handoff): S4U2Proxy delegation through the PQC proxy.
 # Runs on: configured RHEL 8 client (full-stack host; handoff Test 4 covers
 # running this together with test-ldap-tunnel.sh).
 # Exit code = number of failed checks.

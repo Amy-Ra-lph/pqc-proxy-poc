@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — server-side PQC stunnel on the IdM host.
+# Server-side PQC stunnel on the IdM host.
 # Runs on: idm-server (RHEL 10.2). Idempotent — safe to re-run.
 # Consumes: /etc/stunnel/certs/idm.pem + /etc/stunnel/private/idm.key
 #           (created by setup-idm.sh).

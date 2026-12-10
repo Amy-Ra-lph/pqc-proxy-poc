@@ -1,4 +1,4 @@
-# RH Only — idm-ci topology for the IdM PQC testbed.
+# idm-ci topology for the IdM PQC testbed.
 # Implements ENMAAS-HANDOFF.md topology sketch, updated for the centralized
 # tunnel-proxy correction (handoff lines 231-236):
 #   - legacy clients don't ship stunnel by default (centralized Mode A);

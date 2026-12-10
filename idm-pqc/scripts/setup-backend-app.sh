@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — SPNEGO-authenticated backend web app.
+# SPNEGO-authenticated backend web app.
 # Runs on: backend-app (RHEL 8.x). Idempotent — safe to re-run.
 # Consumes: /root/http-app.keytab (staged here by the runner or scp'd from
 # the idm host, where setup-delegation-rules.sh created it).
@@ -27,14 +27,32 @@ for p in httpd mod_auth_gssapi; do
     rpm -q "$p" >/dev/null 2>&1 || dnf install -y "$p" || yum install -y "$p"
 done
 
-# --- Fetch staged keytab -----------------------------------------------------
+# --- Acquire keytab — three tiers (staged > scp > local IPA generation) ------
+# Tier 3 uses Kerberos auth to the IdM host (HTTP/${APP_HOST} principal is
+# created by setup-delegation-rules.sh); no host-to-host ssh required —
+# this is the idm-ci path, where prep enrolled this host.
 if [[ ! -s /root/http-app.keytab ]]; then
-    log "fetching http-app.keytab from ${IDM_HOST}"
-    scp -q -i "$SSH_KEY" \
-        -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-        "root@${IDM_HOST}:/root/http-app.keytab" /root/http-app.keytab \
-        || die "could not fetch keytab from idm (run setup-delegation-rules.sh first)"
+    log "http-app.keytab not staged — trying scp from ${IDM_HOST}"
+    command -v scp >/dev/null 2>&1 && \
+        scp -q -i "$SSH_KEY" \
+            -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            "root@${IDM_HOST}:/root/http-app.keytab" /root/http-app.keytab \
+        || log "scp failed/unavailable (will try local generation)"
 fi
+
+if [[ ! -s /root/http-app.keytab ]]; then
+    log "generating keytab locally via IPA (enrolled-host path)"
+    [[ -n "$PQC_ADMIN_PW" ]] \
+        || die "no staged keytab, no ssh, PQC_ADMIN_PW unset — cannot obtain keytab"
+    command -v ipa-getkeytab >/dev/null 2>&1 \
+        || die "ipa-getkeytab not installed — host not IPA-enrolled?"
+    echo "$PQC_ADMIN_PW" | kinit admin@"$REALM" >/dev/null 2>&1 \
+        || die "kinit admin@${REALM} failed — check PQC_ADMIN_PW / KDC reachability"
+    ipa-getkeytab -s "$IDM_HOST" -p "HTTP/${APP_HOST}" -k /root/http-app.keytab
+    kdestroy || true
+fi
+[[ -s /root/http-app.keytab ]] || die "keytab acquisition failed through all tiers"
+chmod 600 /root/http-app.keytab
 
 install -d -m 750 -o root -g apache /etc/httpd/keytab
 install -m 640 -o root -g apache /root/http-app.keytab /etc/httpd/keytab/app.keytab
@@ -43,7 +61,7 @@ install -m 640 -o root -g apache /root/http-app.keytab /etc/httpd/keytab/app.key
 install -d -m 755 /var/www/cgi-bin
 cat > /var/www/cgi-bin/whoami.cgi <<'EOF'
 #!/bin/bash
-# RH Only — authenticated-identity endpoint for the delegation test.
+# Authenticated-identity endpoint for the delegation test.
 # REMOTE_USER is the canonical CGI variable; GSS_NAME (mod_auth_gssapi
 # subprocess env) is the fallback — not guaranteed to reach CGI on all builds.
 echo "Content-Type: text/plain"
@@ -66,7 +84,7 @@ fi
 
 # --- vhost -------------------------------------------------------------------
 cat > /etc/httpd/conf.d/pqc-backend.conf <<EOF
-# RH Only — SPNEGO backend for the PQC delegation test (classical TLS-free
+# SPNEGO backend for the PQC delegation test (classical TLS-free
 # hop; the PQC terminates at the proxy). Remote backend segment only.
 <VirtualHost *:80>
     ServerName ${APP_HOST}

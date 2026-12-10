@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — Apache PQC reverse proxy with S4U2Proxy (Pattern 2).
+# Apache PQC reverse proxy with S4U2Proxy (Pattern 2).
 # Runs on: pqc-proxy (RHEL 10.2). Idempotent — safe to re-run.
 # Consumes (pre-staged on this host by the runner, or scp'd from the idm
 # host): /root/http-proxy.keytab, /root/http-proxy.pem, /root/http-proxy-key.pem
@@ -22,20 +22,65 @@ for p in httpd mod_ssl mod_auth_gssapi; do
 done
 rpm -q policycoreutils-python-utils >/dev/null 2>&1 || dnf install -y policycoreutils-python-utils
 
-# --- Fetch staged keytab + cert (pre-staged or scp from idm) ---------------
-for f in http-proxy.keytab http-proxy.pem http-proxy-key.pem; do
-    if [[ ! -s "/root/$f" ]]; then
-        log "fetching staged file $f from ${IDM_HOST}"
+# --- Acquire keytab + TLS cert — three tiers ---------------------------------
+# 1. pre-staged /root/http-proxy.{keytab,pem,key.pem} (runner scp'd them)
+# 2. scp from the idm host (workstation flow: SSH key shared with all hosts)
+# 3. LOCAL generation via IPA enrollment: kinit admin, ipa-getkeytab +
+#    ipa-getcert directly against the IdM host (no host-to-host ssh needed —
+#    this is the idm-ci path, where the prep phase enrolled this host)
+# Prereq for tier 3: setup-delegation-rules.sh already created the
+# HTTP/${PROXY_HOST} service principal on the IdM host.
+have_staged() {
+    [[ -s /root/http-proxy.keytab && -s /root/http-proxy.pem && -s /root/http-proxy-key.pem ]]
+}
+
+if ! have_staged; then
+    log "staged files absent — trying scp from ${IDM_HOST}"
+    for f in http-proxy.keytab http-proxy.pem http-proxy-key.pem; do
+        [[ -s "/root/$f" ]] && continue
         if command -v scp >/dev/null 2>&1; then
             scp -q -i "$SSH_KEY" \
                 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
                 "root@${IDM_HOST}:/root/$f" "/root/$f" \
-                || die "could not fetch /root/$f from idm (run setup-delegation-rules.sh there first)"
+                || log "scp of ${f} failed (will try local generation)"
         else
-            die "/root/$f not staged and no scp available"
+            log "no scp available for ${f} (will try local generation)"
         fi
+    done
+fi
+
+if ! have_staged; then
+    log "generating keytab + cert locally via IPA (enrolled-host path)"
+    [[ -n "$PQC_ADMIN_PW" ]] \
+        || die "no staged files, no ssh, and PQC_ADMIN_PW unset — cannot obtain credentials"
+    command -v ipa-getkeytab >/dev/null 2>&1 \
+        || die "ipa-getkeytab not installed — host not IPA-enrolled?"
+    echo "$PQC_ADMIN_PW" | kinit admin@"$REALM" >/dev/null 2>&1 \
+        || die "kinit admin@${REALM} failed — check PQC_ADMIN_PW / KDC reachability"
+    ipa-getkeytab -s "$IDM_HOST" -p "HTTP/${PROXY_HOST}" -k /root/http-proxy.keytab
+    chmod 600 /root/http-proxy.keytab
+    if ! (rpm -q certmonger >/dev/null 2>&1 || dnf install -y certmonger) || \
+       ! systemctl is-active --quiet certmonger; then
+        systemctl enable --now certmonger 2>/dev/null || true
     fi
-done
+    if [[ -f /root/http-proxy.pem ]] && ipa-getcert list -f /root/http-proxy.pem 2>/dev/null | grep -q "status: MONITORING"; then
+        log "proxy TLS cert already monitored"
+    else
+        ipa-getcert request \
+            -f /root/http-proxy.pem \
+            -k /root/http-proxy-key.pem \
+            -K "HTTP/${PROXY_HOST}" \
+            -N "CN=${PROXY_HOST}" \
+            -D "$PROXY_HOST"
+        timeout 120 ipa-getcert list -w -f /root/http-proxy.pem \
+            || die "certmonger did not issue proxy cert within 120s"
+    fi
+    chmod 600 /root/http-proxy-key.pem
+    kdestroy || true
+fi
+have_staged || die "keytab/cert acquisition failed through all tiers"
+
+# --- Install keytab + certs -------------------------------------------------
 
 # --- Install keytab + certs -------------------------------------------------
 install -d -m 750 -o root -g apache /etc/httpd/keytab

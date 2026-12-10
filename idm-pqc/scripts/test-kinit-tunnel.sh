@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — Test 2 (handoff): Kerberos authentication through the PQC tunnel.
+# Test 2 (handoff): Kerberos authentication through the PQC tunnel.
 # Runs on: configured legacy client (centralized or strict mode).
 # Exit code = number of failed checks.
 set -uo pipefail

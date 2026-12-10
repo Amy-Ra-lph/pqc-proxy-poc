@@ -8,7 +8,7 @@
 
 **Tech Stack:** OpenSSL 3.5.9, podman 5.8.9, Fedora 44 containers, nginx, HAProxy, stunnel, Python 3 (backend sim), bash (test scripts)
 
-**Spec:** Design doc approved in conversation 2026-12-10. Customer driver: AIG-type legacy RHEL fleets needing PQC compliance.
+**Spec:** Design doc approved in conversation 2026-12-10. Customer driver: legacy RHEL fleets needing PQC compliance.
 
 ## Global Constraints
 
@@ -289,7 +289,7 @@ Expected: All 9 checks pass (3 proxies × 3 tests each).
 
 - [ ] **Step 3: Write `README.md`**
 
-Cover: what this PoC demonstrates, prerequisites, quick start (`bash validate-all.sh`), architecture diagram (text), per-proxy config highlights, bootc deployment instructions, customer-facing talking points (AIG-type scenario), link to three-layer PQC framing.
+Cover: what this PoC demonstrates, prerequisites, quick start (`bash validate-all.sh`), architecture diagram (text), per-proxy config highlights, bootc deployment instructions, customer-facing talking points (legacy fleet scenario), link to three-layer PQC framing.
 
 - [ ] **Step 4: Init git repo and final commit**
 

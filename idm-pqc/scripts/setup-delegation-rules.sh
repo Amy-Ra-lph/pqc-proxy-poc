@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — S4U2Proxy (constrained delegation) configuration in IdM.
+# S4U2Proxy (constrained delegation) configuration in IdM.
 # Runs on: idm-server. Idempotent — safe to re-run.
 # Spec: IDM-PQC-PATTERNS.md §3 "IdM Configuration", ENMAAS-HANDOFF.md Test 3.
 # Stages for downstream scripts (scp'd by their setup scripts):

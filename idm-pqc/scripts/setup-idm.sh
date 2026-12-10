@@ -1,5 +1,5 @@
 #!/bin/bash
-# RH Only — IdM server install for the IdM PQC EnMaaS testbed.
+# IdM server install for the IdM PQC EnMaaS testbed.
 # Runs on: idm-server (RHEL 10.2). Idempotent — safe to re-run.
 set -euo pipefail
 
@@ -14,24 +14,32 @@ ensure_etchosts
 ADMIN_PW="Secret123"
 SETUP_MARKER="/var/lib/.idm-setup-done"
 
-# Hostname must be the lab FQDN before ipa-server-install
-if [[ "$(hostname -f)" != "$IDM_HOST" ]]; then
+# Persist admin credentials BEFORE the install check. Two install paths:
+#   a) fresh VM: this script installs IPA below
+#   b) idm-ci prep phase already ran ipa-server-install (its own playbook,
+#      possibly with DNS) — this script then only reconciles fixtures and
+#      cert. The pw file must exist either way or setup-delegation-rules.sh
+#      and others die later.
+if [[ ! -f "$ADMIN_PW_FILE" ]]; then
+    echo -n "$ADMIN_PW" > "$ADMIN_PW_FILE"
+fi
+chmod 600 "$ADMIN_PW_FILE"
+
+# Hostname must be the lab FQDN before ipa-server-install. Skip the rename
+# on the prep-installed path (hostname already matches the metadata domain).
+if [[ "$(hostname -f)" != "$IDM_HOST" ]] && ! systemctl is-active --quiet ipa 2>/dev/null; then
     hostnamectl set-hostname "$IDM_HOST"
     log "hostname set to ${IDM_HOST}"
 fi
 
-# Idempotence: live IdM + marker => only reconcile fixtures
+# Idempotence: live IdM => only reconcile fixtures
 already_installed() {
-    [[ -f "$ADMIN_PW_FILE" && -f "$SETUP_MARKER" ]] && systemctl is-active --quiet ipa
+    systemctl is-active --quiet ipa 2>/dev/null
 }
 
 if ! already_installed; then
     log "installing FreeIPA server (unattended)"
     rpm -q ipa-server >/dev/null 2>&1 || dnf install -y ipa-server
-
-    # Persist admin credentials before install (ipa CLI and later scripts use it)
-    echo -n "$ADMIN_PW" > "$ADMIN_PW_FILE"
-    chmod 600 "$ADMIN_PW_FILE"
 
     ipa-server-install \
         --hostname "$IDM_HOST" \
@@ -45,7 +53,7 @@ if ! already_installed; then
 
     touch "$SETUP_MARKER"
 else
-    log "IdM already installed — reconciling fixtures only"
+    log "IdM already installed (prep phase?) — reconciling fixtures only"
 fi
 
 # Authenticate for fixture reconciliation
