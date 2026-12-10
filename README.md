@@ -9,9 +9,12 @@ SSH:  Client ──[ML-KEM SSH]──────────────▸ PQC
 
 ## Why
 
-Customers with legacy RHEL fleets face PQC compliance deadlines (PCI DSS 4.0.1, NYDFS 500) but can't migrate immediately. A PQC-capable reverse proxy at the boundary provides harvest-now-decrypt-later protection without touching the legacy OS.
+Customers with legacy RHEL fleets face growing pressure to protect traffic against harvest-now-decrypt-later (HNDL) attacks. PCI DSS 4.0.1 [Requirement 12.3.3][pci-12.3.3] mandates annual cryptographic review with a vulnerability response strategy — quantum risk is now part of that review. NIST IR 8547 sets hard PQC deadlines for federal systems ([key establishment by 2030, signatures by 2031][ir8547]). A PQC-capable reverse proxy at the boundary provides HNDL protection without touching the legacy OS.
 
 This is a **transitional** measure — not a replacement for migration.
+
+[pci-12.3.3]: https://docs-prv.pcisecuritystandards.org/Guidance%20Document/Cryptography/PCI-Cryptography-Guidance-v1_0.pdf
+[ir8547]: https://csrc.nist.gov/pubs/ir/8547/final
 
 ## Four Patterns
 
@@ -127,3 +130,19 @@ Use default for transitional deployments (some clients don't support PQC yet). U
 - [Three-layer PQC framing](https://red.ht/pqc) — libraries, protocols, FIPS
 - RHCS ML-DSA — full post-quantum certificate chains
 - CY27 strategy: "PQC baseline not gate" by CY29
+
+## Compliance & Standards References
+
+| Standard | What It Says About PQC | Link |
+|----------|------------------------|------|
+| **PCI DSS 4.0.1 §12.3.3** | Annual cryptographic review with vulnerability response strategy — quantum risk is part of that review. Does NOT mandate PQC algorithms or set a quantum deadline. | [PCI Cryptography Guidance v1.0][pci-12.3.3] |
+| **PCI SSC Dec 2026 Statement** | Cryptographic minimums unchanged but "urgency for plans to migrate to post-quantum cryptography has increased." | [PCI SSC Blog][pci-statement] |
+| **NIST IR 8547** | PQC key establishment by Dec 2030, signatures by Dec 2031 (federal/NSS scope). ECDSA/EdDSA/RSA deprecated after 2030, disallowed after 2035. | [NIST IR 8547][ir8547] |
+| **EO 14412** | US high-value/high-impact systems must migrate to PQC. | [Executive Order][eo14412] |
+| **CNSA 2.0** | ML-KEM-768 for key establishment by 2030; ML-DSA-87 for signatures by 2033. | [NSA CNSA 2.0][cnsa] |
+| **FS-ISAC PQC Guidance** | Payment card industry quantum risk framework — card provisioning, transaction routing, ATM/POS. | [FS-ISAC PQC][fsisac] |
+
+[pci-statement]: https://blog.pcisecuritystandards.org/pci-ssc-issues-statement-on-acceptable-cryptography
+[eo14412]: https://www.whitehouse.gov/briefing-room/presidential-actions/2025/01/15/executive-order-on-strengthening-and-promoting-innovation-in-the-nations-cybersecurity/
+[cnsa]: https://media.defense.gov/2022/Sep/07/2003071834/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS_.PDF
+[fsisac]: https://www.fsisac.com/knowledge/pqc/the-impact-of-quantum-computing-on-the-payment-card-industry
