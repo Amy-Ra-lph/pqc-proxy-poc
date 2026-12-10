@@ -1,0 +1,83 @@
+name: Sensitivity scan
+
+on:
+  pull_request:
+    paths:
+      - '**.md'
+      - '**.sh'
+      - '**.conf'
+      - '**.cfg'
+      - '**.yaml'
+      - '**.yml'
+      - '**.json'
+      - '**.html'
+      - '**.py'
+  push:
+    branches: [main]
+    paths:
+      - '**.md'
+      - '**.sh'
+      - '**.conf'
+      - '**.cfg'
+      - '**.yaml'
+      - '**.yml'
+      - '**.json'
+      - '**.html'
+      - '**.py'
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan for sensitive content
+        run: |
+          EXIT=0
+
+          echo "=== Scanning for customer names ==="
+          if grep -rnEi '\b(AIG|Scotiabank|STAM|Ericsson)\b' \
+               --include='*.md' --include='*.sh' --include='*.conf' \
+               --include='*.cfg' --include='*.yaml' --include='*.yml' \
+               --include='*.json' --include='*.html' --include='*.py' \
+               . 2>/dev/null; then
+            echo "::error::Customer names found in repo content"
+            EXIT=1
+          fi
+
+          echo "=== Scanning for classification markers ==="
+          if grep -rnE '(RH Only|Red Hat Confidential|Red Hat Internal)' \
+               --include='*.md' --include='*.sh' --include='*.conf' \
+               --include='*.cfg' --include='*.yaml' --include='*.yml' \
+               --include='*.json' --include='*.html' --include='*.py' \
+               . 2>/dev/null; then
+            echo "::error::Classification markers found — this is a public repo"
+            EXIT=1
+          fi
+
+          echo "=== Scanning for private paths ==="
+          if grep -rnE '/home/[a-z]+/(EnMaaS|DevSpace)' \
+               --include='*.md' --include='*.sh' --include='*.conf' \
+               --include='*.cfg' --include='*.yaml' --include='*.yml' \
+               --include='*.json' --include='*.html' --include='*.py' \
+               . 2>/dev/null; then
+            echo "::error::Private filesystem paths found in repo content"
+            EXIT=1
+          fi
+
+          echo "=== Scanning for internal hostnames ==="
+          if grep -rnE '\.(psi|eng|corp)\.redhat\.com|gitlab\.cee\.redhat|jenkins-csb|brew\.' \
+               --include='*.md' --include='*.sh' --include='*.conf' \
+               --include='*.cfg' --include='*.yaml' --include='*.yml' \
+               --include='*.json' --include='*.html' --include='*.py' \
+               . 2>/dev/null; then
+            echo "::error::Internal Red Hat hostnames found in repo content"
+            EXIT=1
+          fi
+
+          if [ $EXIT -eq 0 ]; then
+            echo "✓ No sensitive content found"
+          fi
+          exit $EXIT
