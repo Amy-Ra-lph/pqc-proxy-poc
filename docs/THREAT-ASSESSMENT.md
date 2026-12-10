@@ -2,7 +2,7 @@
 
 **Classification:** RH Only  
 **Date:** 2026-12-10  
-**Scope:** Three PQC reverse proxy patterns (nginx, HAProxy, stunnel) providing post-quantum TLS termination for legacy RHEL 6/7/8 backends  
+**Scope:** Four PQC boundary patterns — three TLS reverse proxies (nginx, HAProxy, stunnel) and one SSH bastion (OpenSSH 10.2+) — providing post-quantum protection for legacy RHEL 6/7/8 backends  
 **Method:** STRIDE threat model + residual risk analysis + compliance mapping
 
 ---
@@ -135,6 +135,100 @@ The proxy itself is a high-value target — it holds the TLS private key and see
 
 ---
 
+## 4B. SSH Bastion — Architecture and Trust Boundaries
+
+```
+                    Trust Boundary E                    Trust Boundary F
+                    (PQ SSH)                            (classical SSH)
+                          │                                   │
+  Admin / SRE ──[SSH mlkem768x25519-sha256]──▸ PQC Bastion ──[SSH curve25519-sha256]──▸ Legacy Server
+  (ssh client)            │                   (RHEL 10.2+)    │                        (RHEL 6/7/8)
+                          │                                   │
+                    Public/untrusted                    Internal/trusted network
+                    network segment                    segment (VLAN/firewall)
+```
+
+The SSH bastion extends the proxy-at-boundary pattern to shell access. The bastion terminates ML-KEM key exchange from modern SSH clients and forwards connections to legacy RHEL via classical SSH (ProxyJump). Like the TLS proxies, it creates two trust boundaries — the external leg is quantum-safe, the internal leg relies on network controls.
+
+**Key differences from TLS proxies:**
+- Interactive sessions — the bastion processes live shell I/O, not stateless HTTP requests
+- Authentication state — the bastion validates user identity (keys/certs), not just TLS certificates
+- Lateral movement risk — a compromised bastion has SSH access to every backend it can reach
+
+### 4B.1 SSH Bastion Attack Surface
+
+| Component | Attack Surface | Severity Context |
+|-----------|---------------|------------------|
+| OpenSSH 10.2 sshd | SSH protocol parsing, ML-KEM kex code, auth subsystem | Critical — RCE in sshd = bastion compromise |
+| Authorized keys / certificates | `~/.ssh/authorized_keys`, SSH CA trust anchors | High — key injection = unauthorized access to all backends |
+| ProxyJump / TCP forwarding | `-J` / `AllowTcpForwarding` paths to internal hosts | High — forwarding abuse enables lateral movement |
+| Host keys | `/etc/ssh/ssh_host_*_key` | High — stolen host key = bastion impersonation |
+| Container runtime | podman/crun, kernel namespaces, SELinux policy | High — container escape reaches host and all SSH keys |
+
+### 4B.2 SSH Bastion STRIDE Analysis
+
+#### Spoofing
+
+| Threat | Target | Likelihood | Impact | Mitigation |
+|--------|--------|------------|--------|------------|
+| SB-S1: Rogue bastion host | Boundary E | Medium | High — HNDL protection bypassed, credentials captured | SSH host key pinning (`known_hosts`), SSH certificate authority, DNS integrity |
+| SB-S2: Stolen host keys used to impersonate bastion | Boundary E | Low | High — full MITM on SSH sessions | Host keys generated per-deployment (not shared), store in TPM/HSM, rotate on suspected compromise |
+| SB-S3: MITM on ProxyJump second hop (bastion → backend) | Boundary F | Low (internal net) | High — session hijack, command injection | Backend `known_hosts` pinned on bastion, mTLS or IPsec on internal segment, `StrictHostKeyChecking yes` |
+
+**PoC mitigations in `sshd_config.bastion`:** Host keys generated at build time (`ssh-keygen -A`). Production must replace with per-host keys stored in HSM.
+
+#### Tampering
+
+| Threat | Target | Likelihood | Impact | Mitigation |
+|--------|--------|------------|--------|------------|
+| SB-T1: `sshd_config` modification to weaken crypto | Bastion host | Low | High — downgrades PQ kex to classical, disables hardening | Immutable bootc image, file integrity monitoring (AIDE/IMA), GitOps config management |
+| SB-T2: `authorized_keys` injection for unauthorized access | Bastion user home | Medium | Critical — attacker gains persistent SSH access to all reachable backends | `AuthorizedKeysFile` restricted to system-managed path, IdM/LDAP-backed auth (no local keys), read-only home dirs |
+| SB-T3: Bastion-to-backend session hijack via agent forwarding | Boundary F | Medium | High — attacker uses forwarded agent to authenticate to other hosts | Agent forwarding disabled in `sshd_config.bastion` (`AllowAgentForwarding no`) |
+
+**PoC mitigations in `sshd_config.bastion`:** `AllowAgentForwarding no`, `PermitRootLogin no`, `PasswordAuthentication no`, `X11Forwarding no`. Immutable bootc image prevents runtime config changes.
+
+#### Repudiation
+
+| Threat | Target | Likelihood | Impact | Mitigation |
+|--------|--------|------------|--------|------------|
+| SB-R1: SSH session activity not logged | Bastion | Medium | High — no audit trail for who accessed which backend, when | `LogLevel VERBOSE` in `sshd_config.bastion`, ship auth logs to SIEM, enable `pam_tty_audit` for command capture |
+| SB-R2: Missing command audit trail on bastion shell | Bastion | Medium | Medium — user actions on bastion itself unrecorded | Force command (`ForceCommand`) to restrict bastion to ProxyJump only (no interactive shell), or deploy session recording (tlog) |
+
+**PoC mitigations in `sshd_config.bastion`:** `LogLevel VERBOSE` captures connection details, kex algorithms, and auth methods. Production should add `pam_tty_audit` and `ForceCommand internal-sftp` or a jump-only wrapper.
+
+#### Information Disclosure
+
+| Threat | Target | Likelihood | Impact | Mitigation |
+|--------|--------|------------|--------|------------|
+| SB-I1: Agent forwarding leaks credentials to compromised bastion | Boundary E | Low (disabled in PoC) | Critical — attacker uses forwarded keys to access any host the user can reach | `AllowAgentForwarding no` (set in PoC), use `ProxyJump` instead of agent forwarding for multi-hop |
+| SB-I2: ProxyJump exposes internal network topology | Bastion | Medium | Medium — attacker learns internal hostnames and IPs from SSH config or DNS | Restrict `AllowTcpForwarding` to specific hosts/ports, use IP-based backend addressing, segment DNS |
+| SB-I3: SSH banner leaks OS version and software details | Boundary E | High | Low — reconnaissance aid | Custom banner (`Banner /etc/ssh/banner`), suppress version string where possible |
+| SB-I4: Side-channel attack on ML-KEM SSH implementation | Bastion process | Low (requires co-tenancy) | High — kex secret recovery | Dedicated hardware, no co-tenancy, constant-time implementation in OpenSSH/OpenSSL |
+
+**PoC mitigations in `sshd_config.bastion`:** `AllowAgentForwarding no` eliminates SB-I1. `AllowTcpForwarding yes` is required for ProxyJump but should be restricted to specific destinations in production.
+
+#### Denial of Service
+
+| Threat | Target | Likelihood | Impact | Mitigation |
+|--------|--------|------------|--------|------------|
+| SB-D1: ML-KEM handshake amplification on SSH | Boundary E | Medium | Medium — bastion CPU exhaustion from rapid kex negotiations | `MaxStartups 10:30:60` (rate-limit unauthenticated connections), fail2ban, firewall rate limiting |
+| SB-D2: Brute-force authentication attempts | Boundary E | High | Medium — account lockout, log flooding | `MaxAuthTries 3` (set in PoC), fail2ban, public key auth only (password disabled), SSH CA certificates |
+| SB-D3: Connection exhaustion (many idle sessions) | Bastion | Medium | Medium — no new connections accepted | `ClientAliveInterval 300`, `ClientAliveCountMax 3`, `MaxSessions 10`, connection limits per source IP via nftables |
+
+**PoC mitigations in `sshd_config.bastion`:** `MaxAuthTries 3`, `PasswordAuthentication no` (key-only). Production should add `MaxStartups`, `ClientAliveInterval`, and fail2ban.
+
+#### Elevation of Privilege
+
+| Threat | Target | Likelihood | Impact | Mitigation |
+|--------|--------|------------|--------|------------|
+| SB-E1: Bastion shell escape to host | Bastion container/host | Low | Critical — host compromise, access to all SSH keys and backend connections | SELinux enforcing, seccomp profile, rootless podman, `ForceCommand` to prevent interactive shell |
+| SB-E2: Privilege escalation via forwarded connections | Boundary F | Medium | High — user accesses backends beyond their authorization | Per-user `Match` blocks with `AllowTcpForwarding` restricted to authorized destinations, IdM-managed HBAC rules |
+| SB-E3: Lateral movement from compromised bastion | Internal network | Low (requires bastion compromise) | Critical — bastion has network access to all backends | Network microsegmentation (nftables per-backend rules), time-limited SSH certificates, bastion on isolated VLAN with explicit backend ACLs |
+
+**PoC mitigations in `sshd_config.bastion`:** `PermitRootLogin no`, non-root container user, SELinux label enforcement. Production should add `ForceCommand`, per-user `Match` blocks, and time-limited SSH certificates via IdM.
+
+---
+
 ## 5. Residual Risks
 
 These risks exist regardless of PQC proxy deployment and cannot be mitigated by transport-layer encryption alone.
@@ -167,6 +261,15 @@ These risks exist regardless of PQC proxy deployment and cannot be mitigated by 
 | D3 | Backend health checks with circuit breaker pattern (HAProxy built-in) | High | Low |
 | E1 | SELinux enforcing, seccomp profile, rootless podman, no `--privileged` | Critical | Low |
 | E2 | `USER` directive in Containerfile, drop all capabilities, read-only rootfs | High | Low |
+| SB-S1 | SSH host key pinning (`known_hosts`), SSH CA for host certificates | High | Low |
+| SB-T2 | IdM/LDAP-backed SSH auth (no local `authorized_keys`), read-only home directories | Critical | Medium |
+| SB-T3 | `AllowAgentForwarding no` (already set in PoC `sshd_config.bastion`) | High | Low |
+| SB-R1 | `LogLevel VERBOSE`, ship auth logs to SIEM, `pam_tty_audit` for command capture | High | Medium |
+| SB-R2 | `ForceCommand` to restrict bastion to ProxyJump only (no interactive shell) | Medium | Low |
+| SB-D1 | `MaxStartups 10:30:60`, fail2ban, nftables rate limiting per source IP | Medium | Low |
+| SB-E1 | SELinux enforcing, seccomp profile, rootless podman, `ForceCommand` | Critical | Low |
+| SB-E2 | Per-user `Match` blocks with `AllowTcpForwarding` to authorized destinations only | High | Medium |
+| SB-E3 | Bastion on isolated VLAN, explicit nftables ACLs per backend, time-limited SSH certs | Critical | Medium |
 
 ### 6.2 Certificate Lifecycle
 
@@ -214,16 +317,33 @@ Production deployment requires hardening beyond the PoC defaults.
 - [ ] OCSP stapling enabled
 - [ ] Session tickets disabled or rotated (prevent session key reuse)
 
-### 7.4 Monitoring and Logging
+### 7.4 SSH Bastion
+
+- [ ] `PermitRootLogin no` and `PasswordAuthentication no` (set in PoC)
+- [ ] `AllowAgentForwarding no` and `X11Forwarding no` (set in PoC)
+- [ ] `MaxAuthTries 3` (set in PoC)
+- [ ] `MaxStartups 10:30:60` to rate-limit unauthenticated connections
+- [ ] `ClientAliveInterval 300` and `ClientAliveCountMax 3` to expire idle sessions
+- [ ] `ForceCommand` to restrict bastion to ProxyJump — no interactive shell
+- [ ] Per-user `Match` blocks limiting `AllowTcpForwarding` to authorized backends
+- [ ] IdM/LDAP-backed authentication — no local `authorized_keys`
+- [ ] SSH CA for host and user certificates (time-limited)
+- [ ] `LogLevel VERBOSE` (set in PoC) plus `pam_tty_audit` for command capture
+- [ ] Host keys stored in TPM/HSM, generated per-deployment (not shared)
+- [ ] fail2ban or nftables rate limiting on SSH port
+- [ ] Bastion on isolated VLAN with explicit ACLs to each backend
+
+### 7.5 Monitoring and Logging
 
 - [ ] Access logs shipped to centralized SIEM
 - [ ] TLS handshake failures logged and alerted (indicates client incompatibility or attack)
+- [ ] SSH auth failures logged and alerted (brute-force detection)
 - [ ] Backend health check failures alerted
-- [ ] Proxy resource utilization monitored (CPU, memory, connections)
+- [ ] Proxy and bastion resource utilization monitored (CPU, memory, connections)
 - [ ] Certificate expiry monitoring with alerting at 30/14/7 days
-- [ ] File integrity monitoring on proxy config and cert files
+- [ ] File integrity monitoring on proxy/bastion config and cert/key files
 
-### 7.5 Operational
+### 7.6 Operational
 
 - [ ] Automated certificate rotation (certmonger, ACME, or manual runbook)
 - [ ] Documented rollback procedure (bootc rollback or container image revert)
@@ -275,6 +395,8 @@ Production deployment requires hardening beyond the PoC defaults.
 
 ## 9. Risk Summary
 
+### TLS Proxy Threats
+
 | Risk Level | Count | Key Items |
 |------------|-------|-----------|
 | Critical | 2 | Container escape to host (E1); OpenSSL RCE (3.1) |
@@ -282,8 +404,27 @@ Production deployment requires hardening beyond the PoC defaults.
 | Medium | 5 | Backend spoofing (S2); config tampering (T3); log data exposure (I3); Slowloris (D2); ML-KEM side-channel (I4) |
 | Low | 2 | Repudiation gaps (R1, R2) |
 
-**Overall assessment:** The PQC reverse proxy significantly reduces quantum-era risk on the external boundary with low performance overhead. The primary residual risk is the proxy-to-backend link, which remains classically protected. This is acceptable as a transitional measure when the internal network is properly segmented, but organizations should plan for end-to-end PQC migration as backend systems are upgraded.
+### SSH Bastion Threats
+
+| Risk Level | Count | Key Items |
+|------------|-------|-----------|
+| Critical | 3 | Bastion shell escape (SB-E1); lateral movement from bastion (SB-E3); authorized_keys injection (SB-T2) |
+| High | 8 | Rogue bastion (SB-S1); stolen host keys (SB-S2); second-hop MITM (SB-S3); config weakening (SB-T1); session hijack via agent fwd (SB-T3); missing audit trail (SB-R1); privilege escalation via forwarding (SB-E2); ML-KEM side-channel (SB-I4) |
+| Medium | 5 | Topology exposure (SB-I2); ML-KEM handshake amplification (SB-D1); brute-force auth (SB-D2); connection exhaustion (SB-D3); missing command audit (SB-R2) |
+| Low | 1 | SSH banner info leakage (SB-I3) |
+
+### Combined Totals
+
+| Risk Level | TLS Proxy | SSH Bastion | Total |
+|------------|-----------|-------------|-------|
+| Critical | 2 | 3 | 5 |
+| High | 7 | 8 | 15 |
+| Medium | 5 | 5 | 10 |
+| Low | 2 | 1 | 3 |
+| **Total** | **16** | **17** | **33** |
+
+**Overall assessment:** The PQC proxy and bastion patterns significantly reduce quantum-era risk on the external boundary with low performance overhead. The SSH bastion introduces additional risk surface compared to the TLS proxies due to interactive sessions, authentication state, and lateral movement potential — but these are well-understood SSH hardening concerns with mature mitigations. The primary residual risk for both patterns is the boundary-to-backend link, which remains classically protected. This is acceptable as a transitional measure when the internal network is properly segmented, but organizations should plan for end-to-end PQC migration as backend systems are upgraded.
 
 ---
 
-*This assessment should be reviewed and updated when: (a) OpenSSL or proxy software receives a security advisory, (b) NIST publishes updates to FIPS 203/204, (c) backend systems are upgraded or migrated, or (d) annually as part of the organization's risk review cycle.*
+*This assessment should be reviewed and updated when: (a) OpenSSL, proxy software, or OpenSSH receives a security advisory, (b) NIST publishes updates to FIPS 203/204, (c) backend systems are upgraded or migrated, or (d) annually as part of the organization's risk review cycle.*
