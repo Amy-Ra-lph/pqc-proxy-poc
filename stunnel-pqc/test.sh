@@ -20,6 +20,8 @@ result() {
     fi
 }
 
+trap 'podman rm -f "$PROXY_NAME" 2>/dev/null || true' EXIT
+
 echo "=== stunnel PQC Tunnel Test ==="
 
 # Setup
@@ -59,7 +61,7 @@ fi
 # Test 2: Classical fallback
 echo "Testing classical fallback (X25519)..."
 CLASS_RESULT=$(echo | openssl s_client -4 -connect "localhost:${PROXY_PORT}" -groups X25519 2>&1 || true)
-CLASS_GROUP=$(echo "$CLASS_RESULT" | grep -ioE "(Peer Temp Key|Server Temp Key|Negotiated.*group):? .*" | head -1)
+CLASS_GROUP=$(echo "$CLASS_RESULT" | grep -ioE "(Peer Temp Key|Server Temp Key|Negotiated.*group):? .*" | head -1 || true)
 if echo "$CLASS_GROUP" | grep -q "X25519" && ! echo "$CLASS_GROUP" | grep -q "MLKEM"; then
     result "Classical fallback (X25519)" "true"
 else
@@ -69,7 +71,7 @@ fi
 
 # Test 3: End-to-end (stunnel wraps TCP — HTTP passes through transparently)
 echo "Testing end-to-end proxy..."
-E2E_RESULT=$(curl -4 -sk "https://localhost:${PROXY_PORT}/" 2>&1)
+E2E_RESULT=$(curl -4 -sk "https://localhost:${PROXY_PORT}/" 2>&1 || true)
 if echo "$E2E_RESULT" | grep -q "legacy-rhel-backend"; then
     result "End-to-end proxy" "true"
 else
