@@ -32,14 +32,39 @@ wait_port "$IDM_HOST" "$LDAPS_PQC_PORT" 30 \
 wait_port "$IDM_HOST" "$KDC_PQC_PORT" 30 \
     || die "idm-side stunnel not reachable at ${IDM_HOST}:${KDC_PQC_PORT}"
 
-# --- Classical self-signed cert for the proxy ingress (lab only) ----------
+# --- Classical ingress cert: IPA-signed preferred, self-signed fallback -----
+# Clients fetch the IdM CA (TLS_CACERT). If this cert is IPA-signed they can
+# VERIFY the classical hop properly (PQC_TLS_REQCERT=demand). The self-signed
+# fallback only supports reqcert=allow lab posture (VLAN-local trust) and
+# logs a loud warning about the spoofing exposure.
+# Prereq for the IPA path: HTTP/${PROXY_HOST} principal exists (created by
+# setup-delegation-rules.sh) and this host is IPA-enrolled with admin creds.
 install -d -m 755 /etc/stunnel/certs /etc/stunnel/private
-if [[ ! -f "$CERT" ]]; then
+if [[ -f "$CERT" ]]; then
+    log "ingress cert already present at ${CERT}"
+elif [[ -n "$PQC_ADMIN_PW" ]] && command -v ipa-getcert >/dev/null 2>&1; then
+    log "requesting IPA-signed ingress cert for ${PROXY_HOST}"
+    echo "$PQC_ADMIN_PW" | kinit admin@"$REALM" >/dev/null 2>&1 \
+        || die "kinit admin@${REALM} failed — check PQC_ADMIN_PW"
+    if ! (rpm -q certmonger >/dev/null 2>&1 || dnf install -y certmonger) || \
+       ! systemctl is-active --quiet certmonger; then
+        systemctl enable --now certmonger 2>/dev/null || true
+    fi
+    ipa-getcert request \
+        -f "$CERT" \
+        -k "$KEY" \
+        -K "HTTP/${PROXY_HOST}" \
+        -N "CN=${PROXY_HOST}" \
+        -D "$PROXY_HOST"
+    timeout 120 ipa-getcert list -w -f "$CERT" \
+        || die "certmonger did not issue ingress cert within 120s"
+    kdestroy || true
+else
     openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
         -subj "/CN=${PROXY_HOST}" \
         -addext "subjectAltName=DNS:${PROXY_HOST},DNS:localhost,IP:127.0.0.1" \
         -keyout "$KEY" -out "$CERT" 2>/dev/null
-    log "generated self-signed classical ingress cert (lab only — production: pin IdM CA)"
+    log "WARN: generated SELF-SIGNED ingress cert — clients must run with TLS_REQCERT=allow (VLAN-local trust only)"
 fi
 chmod 600 "$KEY"
 

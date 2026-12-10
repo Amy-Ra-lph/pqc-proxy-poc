@@ -72,14 +72,20 @@ mkdir -p /etc/openldap
 # Make sure curl exists on minimal installs BEFORE first use
 command -v curl >/dev/null 2>&1 || $PKG install -y curl 2>/dev/null || true
 
-# Fetch the IdM CA cert over the classical path (lab bootstrap;
-# the cert then lets ldaps verify the idm-side cert if ever reached directly)
+# Fetch the IdM CA cert over the classical path (lab bootstrap) and set
+# verification posture. PQC_TLS_REQCERT=demand works when the proxy's
+# classical ingress cert is IPA-signed (idm-ci flow with enrolled proxy);
+# the default "allow" covers the workstation flow (self-signed ingress
+# cert, VLAN-local trust — spoofing exposure stays on the client VLAN,
+# per IDM-PQC-PATTERNS.md §2 STRIDE-lite).
+REQCERT="${PQC_TLS_REQCERT:-allow}"
 if curl -sSf --max-time 15 "http://${IDM_HOST}/ipa/config/ca.crt" -o /etc/openldap/idm-ca.crt 2>/dev/null; then
     CA_LINE="TLS_CACERT /etc/openldap/idm-ca.crt"
 else
-    log "WARN: could not fetch IdM CA cert — switching to TLS_REQCERT allow (lab only)"
-    CA_LINE="TLS_REQCERT allow"
+    log "WARN: could not fetch IdM CA cert — TLS verification impossible"
+    REQCERT="allow"
 fi
+[[ "$REQCERT" == "allow" ]] && log "NOTE: TLS_REQCERT=allow (self-signed ingress or no CA) — lab posture"
 
 if [[ "$MODE" == "centralized" ]]; then
     URI_LINE="URI ldaps://${PROXY_HOST}"
@@ -89,6 +95,7 @@ else
 fi
 
 cat > /etc/openldap/ldap.conf <<EOF
+TLS_REQCERT ${REQCERT}
 ${CA_LINE}
 ${URI_LINE}
 BASE dc=${DOMAIN//./,dc=}
@@ -118,7 +125,7 @@ if [[ "$WITH_SSSD" == "yes" ]]; then
     ldap_uri = ${SSSD_URI}
     ldap_search_base = dc=${DOMAIN//./,dc=}
 ${SSSD_TLS_CONF}
-    ldap_tls_reqcert = allow
+    ldap_tls_reqcert = ${REQCERT}
     ldap_schema = rfc2307bis
     ; NOTE: minimal LDAP-provider lookup through the tunnel — this is NOT
     ; full ipa-client-install enrollment (handoff Test 1 wording: "sssd

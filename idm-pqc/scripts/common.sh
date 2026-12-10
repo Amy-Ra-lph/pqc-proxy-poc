@@ -7,28 +7,37 @@
 #   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 #   source "$SCRIPT_DIR/common.sh"
 
-# ---- Lab-fixed identity and topology --------------------------------------
-REALM="EXAMPLE.TEST"
-DOMAIN="example.test"
-IDM_HOST="idm.example.test"
-PROXY_HOST="pqc-proxy.example.test"
-APP_HOST="app.example.test"
+# ---- Lab identity and topology ----------------------------------------------
+# Every identity value is env-overridable so an idm-ci deployment can run a
+# different domain, e.g.:
+#   REALM=PQC.TEST DOMAIN=pqc.test IDM_HOST=idm.pqc.test \
+#   PROXY_HOST=proxy.pqc.test APP_HOST=app.pqc.test setup-*.sh
+# Defaults keep the original example.test lab from ENMAAS-HANDOFF.md.
+REALM="${REALM:-EXAMPLE.TEST}"
+DOMAIN="${DOMAIN:-example.test}"
+IDM_HOST="${IDM_HOST:-idm.example.test}"
+PROXY_HOST="${PROXY_HOST:-pqc-proxy.example.test}"
+APP_HOST="${APP_HOST:-app.example.test}"
+BASE_DN="dc=${DOMAIN//./,dc=}"
 
 # Ports (see ENMAAS-HANDOFF.md and the implementation plan)
-LDAPS_PQC_PORT=7636       # idm-side stunnel, LDAPS
-KDC_PQC_PORT=7088         # idm-side stunnel + proxy-mode-B classical acceptor, KDC
-LDAP_LOCAL_PORT=16366     # plain internode hop on the proxy (ldaps chain)
-KDC_LOCAL_PORT=17088      # plain internode hop on the proxy (kdc chain)
-CLIENT_LDAP_LOCAL=1636    # strict-mode local stunnel accept (client)
-CLIENT_KDC_LOCAL=1088     # strict-mode local stunnel accept (client)
+LDAPS_PQC_PORT="${LDAPS_PQC_PORT:-7636}"       # idm-side stunnel, LDAPS
+KDC_PQC_PORT="${KDC_PQC_PORT:-7088}"           # idm-side stunnel + proxy-mode-B classical acceptor, KDC
+LDAP_LOCAL_PORT="${LDAP_LOCAL_PORT:-16366}"    # plain internode hop on the proxy (ldaps chain)
+KDC_LOCAL_PORT="${KDC_LOCAL_PORT:-17088}"      # plain internode hop on the proxy (kdc chain)
+CLIENT_LDAP_LOCAL="${CLIENT_LDAP_LOCAL:-1636}" # strict-mode local stunnel accept (client)
+CLIENT_KDC_LOCAL="${CLIENT_KDC_LOCAL:-1088}"   # strict-mode local stunnel accept (client)
 
-PQC_CURVES="X25519MLKEM768:X25519:prime256v1"
+PQC_CURVES="${PQC_CURVES:-X25519MLKEM768:X25519:prime256v1}"
 
 # Test fixtures
-TEST_USER="alice"
-TEST_USER_PW="Secret123"
-TEST_USER_DN="uid=alice,cn=users,cn=accounts,dc=example,dc=test"
-ADMIN_PW_FILE="/root/.ipa_admin_pw"
+TEST_USER="${TEST_USER:-alice}"
+TEST_USER_PW="${TEST_USER_PW:-Secret123}"
+TEST_USER_DN="uid=${TEST_USER},cn=users,cn=accounts,${BASE_DN}"
+ADMIN_PW_FILE="${ADMIN_PW_FILE:-/root/.ipa_admin_pw}"
+# Admin password for local-generation fallback (IPA-enrolled hosts without
+# cross-host ssh). idm-ci metadata exports this; never logged.
+PQC_ADMIN_PW="${PQC_ADMIN_PW:-}"
 
 # SSH (runner-side use only; see lab VM access CLAUDE.md)
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/idm_ci_key}"
