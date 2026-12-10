@@ -88,14 +88,23 @@ Atomic updates via `bootc upgrade` from registry. Rollback with `bootc rollback`
 ## Architecture
 
 ```
+  TLS path:
                           ┌─────────────────────┐
   Modern Client           │   PQC Reverse Proxy  │          Legacy Backend
-  (browser, API           │   (RHEL 10.2+ bootc)  │          (RHEL 6/7/8)
-   consumer)              │                       │
-                          │   nginx / HAProxy /   │
-  ───[TLS 1.3]──────────▸ │   stunnel             │ ──[HTTP/TCP]──▸  App
-   X25519MLKEM768         │                       │    (classical)
-   (quantum-safe)         │   OpenSSL 3.5+        │
+  (browser, API)          │   (RHEL 10.2+ bootc) │          (RHEL 6/7/8)
+                          │                       │
+  ───[TLS 1.3]──────────▸ │   nginx / HAProxy /   │ ──[HTTP/TCP]──▸  App
+   X25519MLKEM768         │   stunnel             │    (classical)
+                          │   OpenSSL 3.5+        │
+                          └─────────────────────┘
+
+  SSH path:
+                          ┌─────────────────────┐
+  Admin / SRE             │   PQC SSH Bastion    │          Legacy Server
+  (ssh client)            │   (RHEL 10.2+ bootc) │          (RHEL 6/7/8)
+                          │                       │
+  ───[SSH]───────────────▸ │   OpenSSH 10.2+      │ ──[SSH]──────────▸ sshd
+   mlkem768x25519          │   ProxyJump          │    (classical)
                           │   ML-KEM native       │
                           └─────────────────────┘
 ```
