@@ -58,15 +58,62 @@ pod-local hop:
               hardened front   ML-KEM, PQ                (never leaves host)    OpenSSL w/ SSLv3/TLS1.0
 ```
 
-- **Terminator** — UBI 10, OpenSSL 3.5, ML-KEM hybrid, hardened. Identical in spirit to
-  the existing patterns' front end.
-- **Connector** — an **older base image** (UBI 8, or UBI 7 / OpenSSL 1.0.2) that still
-  *contains* SSLv3 / TLS 1.0, configured to the weakest profile the target requires.
+- **Terminator** — Red Hat Hardened Image nginx (`hi/nginx`), ML-KEM hybrid, hardened.
+  Shared across all tiers. See the bill of materials below.
+- **Connector** — the **newest UBI minimal that still reaches the specific backend** (see
+  matrix below), configured to the weakest profile that target requires. Not one image — a
+  right-sized family.
 - **Handoff** — plaintext over a **unix socket in a shared pod** (or pod-localhost). The
   hop never leaves the host, so it is not exposed.
 
-For RHEL 6.0–6.4 (TLS 1.0 but no SSLv3 needed) the connector can often ride a less-ancient
-base. The split is driven by *how old the backend is*, not by preference.
+The split is driven by *how old the backend is*, not by preference.
+
+---
+
+## 3a. Base image bill of materials (right-sized per backend)
+
+**Principle:** do **not** standardize on the oldest base just because it covers the worst
+case. Use the *newest* UBI minimal that still reaches a given backend, and **quarantine the
+EOL base to only the pods that truly need it.**
+
+### Terminator (shared across all tiers)
+
+- **`registry.access.redhat.com/hi/nginx`** — Red Hat Hardened Image (Project Hummingbird):
+  distroless, nginx 1.30.9, `standard` / `-builder` / `-fips` variants, multi-arch incl.
+  **s390x**.
+- **Verify OpenSSL ≥ 3.5** (ML-KEM) before committing — one command via the builder variant
+  (distroless runtime has no shell/rpm):
+  ```
+  podman run --rm registry.access.redhat.com/hi/nginx:1.30.9-builder rpm -q openssl
+  # want: openssl-3.5.x
+  ```
+- **Pin to a digest** and re-run that check on every bump — a fast-moving (ahead-of-RHEL)
+  base must not silently drop ML-KEM. Distroless ⇒ config-only (`COPY` nginx.conf + certs;
+  no `RUN`). Use the `-builder` variant for any multi-stage build steps.
+
+### Connector (a family, right-sized per backend)
+
+| Backend crypto floor | Connector base (newest that works) | Crypto config |
+|---|---|---|
+| TLS 1.2 / 1.3 (RHEL 6.5+ / 7 / 8+) | **not this tier** — use existing `nginx-pqc` / `haproxy-pqc` / `stunnel-pqc` | DEFAULT |
+| TLS 1.0 only (RHEL 5 / 6.0–6.4) | **UBI 9 minimal** (verify OpenSSL/LEGACY reach → else **UBI 8 minimal**) | LEGACY, or `openssl.cnf` `MinProtocol=TLSv1` + permissive `CipherString` |
+| SSLv3 (RHEL 3) | **UBI 7 minimal** — only option, EOL/ELS, **quarantined to these pods only** | SSLv3 explicitly enabled |
+
+- In practice this tier is **two connector images**: a TLS-1.0 connector (UBI 9/8 minimal)
+  and a quarantined SSLv3 connector (UBI 7 minimal). **UBI 7 appears exactly once**, only
+  where SSLv3 is unavoidable — never as a blanket base.
+- TLS 1.2-capable backends **don't need this tier at all** — modern OpenSSL reaches them in
+  DEFAULT, so they stay on the existing single-container patterns.
+- **`BACKEND_PROFILE` = a {base image + crypto config} pair**, not a toggle inside one image.
+  Selecting a profile selects the newest base that reaches that backend.
+
+### Minimal-specific items to confirm in Phase 1 (do not assume)
+
+- `ubi-minimal` uses **`microdnf`** + a reduced package set — confirm the proxy installs.
+  **stunnel** is EPEL-only; **haproxy** may need entitlement. Favor whichever is actually
+  pullable on the chosen UBI.
+- `update-crypto-policies` needs **crypto-policies-scripts** (may be absent on minimal) —
+  prefer setting legacy behavior directly via **`openssl.cnf` / `OPENSSL_CONF`**.
 
 ---
 
@@ -145,9 +192,12 @@ mTLS / IPsec mitigations from [../docs/PRODUCTION-DEPLOYMENT.md](../docs/PRODUCT
 This directory is **design-stage** — unlike `nginx-pqc` / `haproxy-pqc` / `stunnel-pqc`,
 it has **no tested PoC yet.** Open implementation work:
 
-- [ ] Illustrative two-container pod (UBI 10 terminator + older-base connector) as Quadlet
-      units, mirroring the existing patterns' build/test style.
-- [ ] `BACKEND_PROFILE` connector configs (`modern` / `rhel6` / `rhel5` / `rhel3`).
+- [ ] Verify terminator base ships OpenSSL ≥ 3.5 (`hi/nginx` builder variant); pin digest.
+- [ ] Two-container pod (`hi/nginx` terminator + right-sized UBI-minimal connector) as
+      Quadlet units, mirroring the existing patterns' build/test style.
+- [ ] `BACKEND_PROFILE` = {base image + crypto config} pairs: TLS-1.0 connector (UBI 9/8
+      minimal) and quarantined SSLv3 connector (UBI 7 minimal); confirm proxy install path
+      (microdnf / EPEL / entitlement) and whether LEGACY is needed vs direct `openssl.cnf`.
 - [ ] **Connectivity test matrix** — stand up throwaway RHEL 3 / 5 / 6.4 / 6.5+ servers and
       confirm the terminator negotiates ML-KEM on the front *and* each connector profile
       reaches its target. This is the claim that must actually be proven, because "can
@@ -159,13 +209,18 @@ it has **no tested PoC yet.** Open implementation work:
 ### Illustrative split (design sketch — NOT yet validated)
 
 ```dockerfile
-# terminator — UBI 10, ML-KEM front (mirror of nginx-pqc/Containerfile.bootc)
-FROM registry.redhat.io/rhel10/rhel-bootc:10.2
-# ... nginx/haproxy with X25519MLKEM768, forward to connector over unix socket ...
+# terminator — Red Hat Hardened Image nginx (distroless; config-only, no RUN)
+FROM registry.access.redhat.com/hi/nginx@sha256:<pinned>   # verify openssl >= 3.5
+COPY nginx.conf /etc/nginx/nginx.conf                      # X25519MLKEM768, forward over unix socket
+COPY certs/ /etc/pki/tls/
 
-# connector — older base that still has SSLv3/TLS1.0 (separate image!)
-FROM registry.access.redhat.com/ubi8/ubi:latest      # or ubi7 for SSLv3
-# ... stunnel/haproxy with LEGACY policy, BACKEND_PROFILE → SSLv3/TLS1.0 to the ancient host ...
+# connector (TLS 1.0 tier) — newest minimal that still does TLS 1.0
+FROM registry.access.redhat.com/ubi9/ubi-minimal           # verify; else ubi8/ubi-minimal
+# ... stunnel/haproxy, MinProtocol=TLSv1, permissive ciphers → RHEL 5 / 6.0-6.4 ...
+
+# connector (SSLv3 tier) — QUARANTINED to RHEL 3 pods only (EOL)
+FROM registry.access.redhat.com/ubi7/ubi-minimal           # only base with SSLv3
+# ... SSLv3 explicitly enabled → RHEL 3 ...
 ```
 
 ---
