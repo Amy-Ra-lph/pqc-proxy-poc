@@ -1,0 +1,118 @@
+# RH Only — idm-ci topology for the IdM PQC testbed.
+# Implements ENMAAS-HANDOFF.md topology sketch, updated for the centralized
+# tunnel-proxy correction (handoff lines 231-236):
+#   - legacy clients don't ship stunnel by default (centralized Mode A);
+#     strict-mode (Mode B) client-side stunnel is installed on demand by
+#     setup-client.sh strict — the RHEL 8 matrix host
+#   - KDC matrix decision (user, 2026-12-10): BOTH modes run:
+#     client-6/7 = centralized, client-8 = strict
+# Host role IPs are NOT fixed here — validate-idm-pqc.sh takes them from env
+# (IDM_IP / PROXY_IP / APP_IP / CLIENT6_IP / CLIENT7_IP / CLIENT8_IP /
+#  CLIENT10_IP) because lab VM addresses change per Jenkins build.
+
+topology:
+  - name: idm-server
+    os: rhel-10.2
+    role: master
+    packages:
+      - ipa-server
+      - stunnel
+      - openssl
+      - openldap-clients
+    scripts:
+      - scripts/setup-idm.sh
+      - scripts/setup-stunnel-server.sh
+      - scripts/setup-delegation-rules.sh
+
+  - name: pqc-proxy
+    os: rhel-10.2
+    role: proxy          # centralized tunnel proxy + PQC delegation proxy
+    packages:
+      - httpd
+      - mod_auth_gssapi
+      - mod_ssl
+      - stunnel
+      - socat
+      - openssl
+      - openldap-clients
+      - policycoreutils-python-utils
+    scripts:
+      - scripts/setup-stunnel-proxy.sh
+      - scripts/setup-httpd-proxy.sh
+
+  - name: backend-app
+    os: rhel-8.10
+    role: backend
+    packages:
+      - httpd
+      - mod_auth_gssapi
+      - policycoreutils-python-utils
+    scripts:
+      - scripts/setup-backend-app.sh
+
+  - name: legacy-client-6              # E2E-03 minimum viable LDAP (Mode A)
+    os: rhel-6.10
+    role: client
+    optional: true                     # idm-ci RHEL 6 provisioning unproven —
+    min_install: true                  # flagged in RESULTS.md, not silently dropped
+    packages:
+      - openldap-clients
+      - krb5-workstation
+      - stunnel                        # standby for strict variant if ever needed
+    scripts:
+      - scripts/setup-client.sh        # arg: centralized (no sssd — min viable)
+      - scripts/test-ldap-tunnel.sh
+
+  - name: legacy-client-7              # E2E-01 / E2E-02a (Mode A)
+    os: rhel-7.9
+    role: client
+    packages:
+      - sssd
+      - krb5-workstation
+      - openldap-clients
+      - curl
+    scripts:
+      - scripts/setup-client.sh        # args: centralized --with-sssd
+      - scripts/test-ldap-tunnel.sh
+      - scripts/test-kinit-tunnel.sh
+
+  - name: legacy-client-8              # E2E-02b / E2E-04 / E2E-06 / PERF-01 (Mode B)
+    os: rhel-8.10
+    role: client
+    packages:
+      - sssd
+      - stunnel                        # strict mode needs client-side stunnel
+      - krb5-workstation
+      - openldap-clients
+      - curl
+    scripts:
+      - scripts/setup-client.sh        # args: strict --with-sssd
+      - scripts/test-ldap-tunnel.sh
+      - scripts/test-kinit-tunnel.sh
+      - scripts/test-delegation.sh
+      - scripts/test-perf.sh
+
+  - name: native-client-10             # E2E-05 baseline (direct classical/PQC)
+    os: rhel-10.2
+    role: client
+    optional: true
+    packages:
+      - sssd
+      - krb5-workstation
+      - openldap-clients
+      - curl
+    scripts:
+      - scripts/setup-client.sh        # args: centralized --with-sssd
+      - scripts/test-ldap-tunnel.sh
+      - scripts/test-perf.sh
+
+# Orchestration entry point (workstation): scripts/validate-idm-pqc.sh
+# per-handoff matrix:
+#   E2E-01 client7  ldap+sssd tunnel (Mode A)
+#   E2E-02a client7 kinit+tcpdump tunnel (Mode A)
+#   E2E-02b client8 kinit+klist tunnel (Mode B strict)
+#   E2E-03 client6  minimum viable LDAP tunnel
+#   E2E-04 client8  curl --negotiate S4U2Proxy through PQC proxy
+#   E2E-05 client10 direct LDAPS baseline (no tunnel)
+#   E2E-06 client8  combined: ldap tunnel + delegation (same host, both green)
+#   PERF-01 client8 1000(200)× ldapsearch + 50× kinit median comparison

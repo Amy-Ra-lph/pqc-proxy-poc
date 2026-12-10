@@ -38,7 +38,7 @@ RHEL 7/8 client → stunnel (client mode, PQC) → stunnel (server mode, PQC) �
 
 **Setup:**
 1. IdM server (RHEL 10.2) — standard `ipa-server-install`
-2. Server-side stunnel (on IdM host or sidecar) — accept :7636, connect 127.0.0.1:636, PQC curves
+2. Server-side stunnel (on IdM host or sidecar) — accept :7636, connect 127.0.0.1:389 (plain LDAP — stunnel terminates TLS; erratum, was :636), PQC curves
 3. Client-side stunnel (on legacy RHEL or on a tunnel proxy) — accept 127.0.0.1:1636, connect idm:7636
 4. SSSD on client configured: `ldap_uri = ldaps://127.0.0.1:1636`
 
@@ -254,12 +254,28 @@ These scripts need to be written before the EnMaaS topology can run:
 
 | Script | Purpose | Status |
 |--------|---------|--------|
-| `setup-stunnel-server.sh` | Server-side stunnel on IdM host (LDAPS + KDC) | TODO |
-| `setup-stunnel-proxy.sh` | Centralized tunnel proxy (dual-homed) | TODO |
-| `setup-delegation-rules.sh` | IdM S4U2Proxy delegation config | TODO — commands in design doc |
-| `setup-httpd-proxy.sh` | Apache + mod_auth_gssapi PQC proxy | TODO — config in design doc |
-| `setup-backend-app.sh` | Simple SPNEGO-authenticated web app | TODO |
-| `test-ldap-tunnel.sh` | ldapsearch through PQC tunnel | TODO |
-| `test-kinit-tunnel.sh` | kinit through PQC tunnel | TODO |
-| `test-delegation.sh` | curl --negotiate through PQC proxy | TODO |
-| `validate-idm-pqc.sh` | Master test runner (like validate-all.sh) | TODO |
+| `setup-stunnel-server.sh` | Server-side stunnel on IdM host (LDAPS + KDC) | DONE — `scripts/setup-stunnel-server.sh` (2026-12-10, static checks pending) |
+| `setup-stunnel-proxy.sh` | Centralized tunnel proxy (dual-homed) | DONE — `scripts/setup-stunnel-proxy.sh` incl. Mode A socat KDC forward |
+| `setup-delegation-rules.sh` | IdM S4U2Proxy delegation config | DONE — `scripts/setup-delegation-rules.sh` (+ stages proxy cert/keytabs) |
+| `setup-httpd-proxy.sh` | Apache + mod_auth_gssapi PQC proxy | DONE — `scripts/setup-httpd-proxy.sh` |
+| `setup-backend-app.sh` | Simple SPNEGO-authenticated web app | DONE — `scripts/setup-backend-app.sh` (`PRINCIPAL=<user>` whoami contract) |
+| `test-ldap-tunnel.sh` | ldapsearch through PQC tunnel | DONE — `scripts/test-ldap-tunnel.sh` (mode-agnostic) |
+| `test-kinit-tunnel.sh` | kinit through PQC tunnel | DONE — `scripts/test-kinit-tunnel.sh` (KRB5_TRACE + tcpdump evidence) |
+| `test-delegation.sh` | curl --negotiate through PQC proxy | DONE — `scripts/test-delegation.sh` |
+| `validate-idm-pqc.sh` | Master test runner (like validate-all.sh) | DONE — `scripts/validate-idm-pqc.sh` (kills=/VMs from env; appends RESULTS.md) |
+
+Additional files built beyond this table (plan tasks 1/2/5/12/14):
+`scripts/common.sh`, `scripts/setup-idm.sh`, `scripts/setup-client.sh`,
+`scripts/test-perf.sh`, `config/stunnel-server.conf`, `config/stunnel-proxy.conf`,
+`config/httpd-proxy.conf`, `idm-ci-topology.yaml`.
+
+**KDC matrix ruling (2026-12-10):** Test 2 as written (client-side stunnel)
+and the centralized-proxy correction conflict — `kinit` speaks raw Kerberos,
+not TLS, so a centralized proxy can only plain-forward :88 on the client VLAN
+(Kerberos payloads are symmetrically encrypted, design doc §1). Both modes
+built; matrix runs BOTH: client-6/7 centralized (Mode A), client-8 strict
+(Mode B, per-client stunnel). See `idm-ci-topology.yaml`.
+
+Plan: `docs/superpowers/plans/2026-12-10-idm-pqc-enmaas-scripts.md`
+(all scripts authored 2026-12-10 in the EnMaaS session; `bash -n`/shellcheck/
+commit/execution deferred — Bash blocked in that session).

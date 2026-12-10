@@ -1,0 +1,121 @@
+#!/bin/bash
+# RH Only — S4U2Proxy (constrained delegation) configuration in IdM.
+# Runs on: idm-server. Idempotent — safe to re-run.
+# Spec: IDM-PQC-PATTERNS.md §3 "IdM Configuration", ENMAAS-HANDOFF.md Test 3.
+# Stages for downstream scripts (scp'd by their setup scripts):
+#   /root/http-proxy.keytab  — keytab for HTTP/proxy (setup-httpd-proxy.sh)
+#   /root/http-proxy.pem     — IdM-CA cert for HTTPS on the proxy (same)
+#   /root/http-proxy-key.pem — matching private key
+#   /root/http-app.keytab    — keytab for HTTP/app (setup-backend-app.sh)
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=SCRIPTDIR/common.sh
+source "$SCRIPT_DIR/common.sh"
+
+require_root
+require_host "$IDM_HOST"
+ensure_etchosts
+
+if [[ ! -f "$ADMIN_PW_FILE" ]]; then
+    die "missing ${ADMIN_PW_FILE} — run setup-idm.sh first"
+fi
+kinit admin@"$REALM" < "$ADMIN_PW_FILE" >/dev/null
+
+PROXY_SPN="HTTP/${PROXY_HOST}"
+APP_SPN="HTTP/${APP_HOST}"
+RULE="pqc-proxy-delegation"
+TARGET="pqc-proxy-backends"
+
+# --- Service principals (idempotent) ---------------------------------------
+for spn in "$PROXY_SPN" "$APP_SPN"; do
+    if ipa service-show "$spn" >/dev/null 2>&1; then
+        log "service ${spn} exists"
+    else
+        ipa service-add "$spn"
+        log "service ${spn} added"
+    fi
+done
+
+# --- Delegation rule, target, membership (idempotent) ----------------------
+if ipa servicedelegationrule-show "$RULE" >/dev/null 2>&1; then
+    log "delegation rule ${RULE} exists"
+else
+    ipa servicedelegationrule-add "$RULE"
+fi
+
+if ipa servicedelegationtarget-show "$TARGET" >/dev/null 2>&1; then
+    log "delegation target ${TARGET} exists"
+else
+    ipa servicedelegationtarget-add "$TARGET"
+fi
+
+ipa servicedelegationrule-add-member "$RULE" \
+    --principals="${PROXY_SPN}@${REALM}" >/dev/null 2>&1 \
+    && log "rule member added" || log "rule member already present"
+
+ipa servicedelegationtarget-add-member "$TARGET" \
+    --principals="${APP_SPN}@${REALM}" >/dev/null 2>&1 \
+    && log "target member added" || log "target member already present"
+
+ipa servicedelegationrule-add-target "$RULE" \
+    --servicedelegationtargets="$TARGET" >/dev/null 2>&1 \
+    && log "rule->target link added" || log "rule->target link already present"
+
+# --- Proxy may authenticate as users (S4U2Proxy prerequisite) ---------------
+ipa service-mod "$PROXY_SPN" --ok-to-auth-as-delegate=true >/dev/null
+log "ok-to-auth-as-delegate set (idempotent)"
+
+# Verify the flag landed — loose match (label text varies by ipa version)
+if ipa service-show "$PROXY_SPN" | grep -qiE "delegate[^:]*: *true|ok_to_auth.*true"; then
+    log "confirmed: proxy service flagged ok-to-auth-as-delegate"
+else
+    ipa service-show "$PROXY_SPN"
+    die "ok-to-auth-as-delegate not visible in service-show — E2E-04 will fail; inspect output above"
+fi
+
+# --- Keytabs ----------------------------------------------------------------
+if [[ ! -s /root/http-proxy.keytab ]] || ! klist -k /root/http-proxy.keytab 2>/dev/null | grep -q "$PROXY_SPN"; then
+    ipa-getkeytab -s "$IDM_HOST" -p "$PROXY_SPN" -k /root/http-proxy.keytab
+    log "proxy keytab written"
+else
+    log "proxy keytab already valid"
+fi
+chmod 600 /root/http-proxy.keytab
+
+if [[ ! -s /root/http-app.keytab ]] || ! klist -k /root/http-app.keytab 2>/dev/null | grep -q "$APP_SPN"; then
+    ipa-getkeytab -s "$IDM_HOST" -p "$APP_SPN" -k /root/http-app.keytab
+    log "backend keytab written"
+else
+    log "backend keytab already valid"
+fi
+chmod 600 /root/http-app.keytab
+
+# --- HTTPS certificate for the proxy (IdM CA, service cert) ----------------
+if [[ -f /root/http-proxy.pem ]] && ipa-getcert list -f /root/http-proxy.pem 2>/dev/null | grep -q "status: MONITORING"; then
+    log "proxy TLS cert already monitored"
+else
+    ipa-getcert request \
+        -f /root/http-proxy.pem \
+        -k /root/http-proxy-key.pem \
+        -K "$PROXY_SPN" \
+        -N "CN=${PROXY_HOST}" \
+        -D "$PROXY_HOST"
+    ipa-getcert list -w -f /root/http-proxy.pem
+    chmod 600 /root/http-proxy-key.pem
+fi
+
+# --- Explicit verification (no silent success) -----------------------------
+ipa servicedelegationrule-show "$RULE" \
+    | grep -q "Member principals:" \
+    || die "delegation rule ${RULE} has no member principal"
+ipa servicedelegationtarget-show "$TARGET" \
+    | grep -q "Member principals:" \
+    || die "delegation target ${TARGET} has no member principal"
+for f in /root/http-proxy.keytab /root/http-app.keytab /root/http-proxy.pem; do
+    [[ -s "$f" ]] || die "expected staged file ${f} is missing/empty"
+done
+
+kdestroy || true
+log "delegation configuration complete"
+setup_ready delegation

@@ -1,0 +1,108 @@
+#!/bin/bash
+# RH Only — Apache PQC reverse proxy with S4U2Proxy (Pattern 2).
+# Runs on: pqc-proxy (RHEL 10.2). Idempotent — safe to re-run.
+# Consumes (pre-staged on this host by the runner, or scp'd from the idm
+# host): /root/http-proxy.keytab, /root/http-proxy.pem, /root/http-proxy-key.pem
+#   (staged by setup-delegation-rules.sh on the IdM host)
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=SCRIPTDIR/common.sh
+source "$SCRIPT_DIR/common.sh"
+
+require_root
+require_host "$PROXY_HOST"
+ensure_etchosts
+
+TEMPLATE="$SCRIPT_DIR/../config/httpd-proxy.conf"
+[[ -f "$TEMPLATE" ]] || die "missing template: ${TEMPLATE}"
+
+for p in httpd mod_ssl mod_auth_gssapi; do
+    rpm -q "$p" >/dev/null 2>&1 || dnf install -y "$p"
+done
+rpm -q policycoreutils-python-utils >/dev/null 2>&1 || dnf install -y policycoreutils-python-utils
+
+# --- Fetch staged keytab + cert (pre-staged or scp from idm) ---------------
+for f in http-proxy.keytab http-proxy.pem http-proxy-key.pem; do
+    if [[ ! -s "/root/$f" ]]; then
+        log "fetching staged file $f from ${IDM_HOST}"
+        if command -v scp >/dev/null 2>&1; then
+            scp -q -i "$SSH_KEY" \
+                -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+                "root@${IDM_HOST}:/root/$f" "/root/$f" \
+                || die "could not fetch /root/$f from idm (run setup-delegation-rules.sh there first)"
+        else
+            die "/root/$f not staged and no scp available"
+        fi
+    fi
+done
+
+# --- Install keytab + certs -------------------------------------------------
+install -d -m 750 -o root -g apache /etc/httpd/keytab
+install -m 640 -o root -g apache /root/http-proxy.keytab /etc/httpd/keytab/proxy.keytab
+
+install -d -m 755 /etc/pki/tls/certs /etc/pki/tls/private
+install -m 644 /root/http-proxy.pem /etc/pki/tls/certs/proxy.pem
+install -m 600 /root/http-proxy-key.pem /etc/pki/tls/private/proxy.key
+
+# --- S4U2Proxy runtime prerequisites (Review Focus 3) ----------------------
+# /run/httpd/ccaches is on tmpfs: recreate at boot via tmpfiles, and label it
+cat > /etc/tmpfiles.d/httpd-ccaches.conf <<'EOF'
+d /run/httpd/ccaches 0700 apache apache -
+EOF
+systemd-tmpfiles --create /etc/tmpfiles.d/httpd-ccaches.conf || {
+    install -d -m 700 -o apache -g apache /run/httpd/ccaches
+}
+semanage fcontext -a -t httpd_var_run_t "/run/httpd/ccaches(/.*)?" 2>/dev/null \
+    || semanage fcontext -m -t httpd_var_run_t "/run/httpd/ccaches(/.*)?"
+restorecon -Rv /run/httpd/ccaches
+
+setsebool -P httpd_can_network_connect 1
+
+# --- Render + install vhost config -----------------------------------------
+sed -e "s/{PROXY_HOST}/${PROXY_HOST}/g" \
+    -e "s/{APP_HOST}/${APP_HOST}/g" \
+    -e "s/{PQC_CURVES}/${PQC_CURVES}/g" \
+    "$TEMPLATE" > /etc/httpd/conf.d/pqc-proxy.conf
+chmod 644 /etc/httpd/conf.d/pqc-proxy.conf
+
+grep -q "GssapiUseS4U2Proxy on" /etc/httpd/conf.d/pqc-proxy.conf \
+    || die "rendered vhost missing S4U2Proxy directive"
+grep -q "Curves ${PQC_CURVES}" /etc/httpd/conf.d/pqc-proxy.conf \
+    || die "rendered vhost missing PQC curves directive"
+
+# --- Neutralize default ssl.conf (its `Listen 443` + _default_:443 vhost
+# --- conflict with our proxy vhost). Idempotent.
+if [[ -f /etc/httpd/conf.d/ssl.conf && ! -f /etc/httpd/conf.d/ssl.conf.disabled ]]; then
+    mv /etc/httpd/conf.d/ssl.conf /etc/httpd/conf.d/ssl.conf.disabled
+    log "default ssl.conf disabled (conflicts with pqc-proxy vhost)"
+fi
+
+# --- Validate and start ------------------------------------------------------
+httpd -t || die "httpd config test failed"
+systemctl enable --now httpd
+sleep 2
+systemctl is-active --quiet httpd || {
+    journalctl -u httpd -n 30 --no-pager >&2
+    die "httpd failed to start"
+}
+
+# --- Explicit checks (no silent success) -------------------------------------
+wait_port 127.0.0.1 443 15 || die "httpd not listening on 443"
+
+SCLIENT_OUT=$(echo | timeout 10 openssl s_client -connect 127.0.0.1:443 -groups X25519MLKEM768 2>&1 || true)
+echo "$SCLIENT_OUT" | grep -q "X25519MLKEM768" \
+    || die "PQC group NOT negotiated on httpd frontend (127.0.0.1:443)"
+
+# SPNEGO protection actually armed? / must demand auth (401 without ticket)
+HTTP_CODE=$(timeout 10 curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1/" || true)
+[[ "$HTTP_CODE" == "401" ]] \
+    || die "GET / returned ${HTTP_CODE}, expected 401 (GSSAPI auth required)"
+
+if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+    firewall-cmd --add-port=443/tcp --permanent >/dev/null 2>/dev/null || true
+    firewall-cmd --reload >/dev/null 2>/dev/null || true
+fi
+
+log "PQC delegation proxy up on https://${PROXY_HOST}/ -> http://${APP_HOST}/"
+setup_ready httpd-proxy

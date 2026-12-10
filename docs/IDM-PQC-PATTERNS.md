@@ -116,11 +116,17 @@ sslVersion = TLSv1.3
 ```ini
 [ldaps-pqc]
 accept = 7636
-connect = 127.0.0.1:636
+connect = 127.0.0.1:389   ; PLAIN LDAP — stunnel already terminated TLS
 curves = X25519MLKEM768:X25519:prime256v1
 cert = /etc/pki/tls/certs/idm.pem
 key = /etc/pki/tls/private/idm.key
 ```
+
+> **Erratum (2026-12-10):** earlier revisions had `connect = 127.0.0.1:636` —
+> wrong: stunnel server mode forwards decrypted PLAIN TCP, and 389-ds port
+> 636 expects a TLS handshake. Connect to the plain-LDAP port 389 (IdM
+> permits plain binds from localhost by default). The KDC section is
+> unaffected (port 88 is plain TCP Kerberos).
 
 **SSSD override (`/etc/sssd/sssd.conf` on client):**
 
