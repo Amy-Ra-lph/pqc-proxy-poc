@@ -1,0 +1,2 @@
+pqc_crypto_policy: "DEFAULT:PQ"
+pqc_crypto_policy_fips_hybrid: false

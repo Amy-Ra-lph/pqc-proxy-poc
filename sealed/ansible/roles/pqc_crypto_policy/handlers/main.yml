@@ -1,0 +1,6 @@
+- name: restart-crypto-dependent-services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: restarted
+  loop: "{{ pqc_crypto_restart_services | default([]) }}"
+  failed_when: false

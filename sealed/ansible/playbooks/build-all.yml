@@ -1,0 +1,11 @@
+- name: Build all PQC sealed images
+  hosts: pqc_builders
+  become: true
+  roles:
+    - role: pqc_sealed_build
+      vars:
+        pqc_build_image_types:
+          - stunnel
+          - nginx
+          - haproxy
+          - ssh

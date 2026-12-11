@@ -1,0 +1,24 @@
+# Reusable snippet: test PQC SSH key exchange against a target
+# Variables: target_host, ssh_port (default 22)
+#
+# Usage:
+#   - ansible.builtin.include_tasks: snippets/test-pqc-ssh.yml
+#     vars:
+#       target_host: bastion.example.com
+
+- name: "PQC SSH kex → {{ target_host | default('localhost') }}:{{ ssh_port | default(22) }}"
+  ansible.builtin.command:
+    cmd: >-
+      ssh -v -o StrictHostKeyChecking=no -o BatchMode=yes
+      -o KexAlgorithms=mlkem768x25519-sha256
+      -p {{ ssh_port | default(22) }}
+      {{ target_host | default('localhost') }} true
+  register: _pqc_ssh
+  failed_when: false
+  timeout: 10
+
+- name: Assert ML-KEM negotiated
+  ansible.builtin.assert:
+    that: "'mlkem768x25519' in _pqc_ssh.stderr"
+    fail_msg: "ML-KEM not negotiated: {{ _pqc_ssh.stderr[:300] }}"
+    success_msg: "ML-KEM key exchange negotiated"

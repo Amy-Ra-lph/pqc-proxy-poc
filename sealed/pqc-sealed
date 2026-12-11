@@ -1,0 +1,232 @@
+#!/bin/bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+KEYS_DIR="${SCRIPT_DIR}/keys"
+DEFAULT_BASE="registry.redhat.io/rhel10/rhel-bootc:10.3"
+DEFAULT_REGISTRY="localhost"
+DEFAULT_TAG="latest"
+
+usage() {
+    cat <<'EOF'
+pqc-sealed — build, seal, deploy, and verify PQC proxy images
+
+Commands:
+  keygen                   Generate test Secure Boot signing keys
+  build   [opts] TYPE...   Build base image(s): stunnel nginx haproxy ssh
+  seal    [opts] TYPE...   Seal image(s) with UKI + composefs + SB signing
+  deploy  [opts] TYPE      Deploy sealed image to target host via Ansible
+  verify  [opts] TYPE      Verify PQC negotiation on deployed proxy
+  lint    [opts] TYPE      Run bootc container lint on base image
+  status                   Show local image inventory
+
+Options (build/seal):
+  --base-image IMG     Base bootc image (default: rhel-bootc:10.3)
+  --registry REG       Local tag registry (default: localhost)
+  --tag TAG            Image tag (default: latest)
+  --all                Build/seal all 4 image types
+
+Options (deploy):
+  --host HOST          Target host (SSH)
+  --mode MODE          Cert mode: idm | selfsigned | auto (default: auto)
+  --idm-server SRV     IPA server for idm mode
+  --idm-domain DOM     IPA domain
+  --idm-otp OTP        One-time password for enrollment
+
+Options (verify):
+  --host HOST          Target to test against
+  --port PORT          Service port (default: 8445 for TLS, 22 for SSH)
+
+Examples:
+  pqc-sealed keygen
+  pqc-sealed build stunnel
+  pqc-sealed build --base-image quay.io/centos-bootc/centos-bootc:stream10 --all
+  pqc-sealed seal stunnel
+  pqc-sealed deploy --host proxy01.lab --mode idm stunnel
+  pqc-sealed verify --host proxy01.lab stunnel
+EOF
+    exit 1
+}
+
+cmd_keygen() {
+    bash "${SCRIPT_DIR}/generate-keys.sh"
+}
+
+cmd_build() {
+    local base_image="${DEFAULT_BASE}"
+    local registry="${DEFAULT_REGISTRY}"
+    local tag="${DEFAULT_TAG}"
+    local types=()
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --base-image) base_image="$2"; shift 2 ;;
+            --registry)   registry="$2"; shift 2 ;;
+            --tag)        tag="$2"; shift 2 ;;
+            --all)        types=(stunnel nginx haproxy ssh); shift ;;
+            *)            types+=("$1"); shift ;;
+        esac
+    done
+    [[ ${#types[@]} -gt 0 ]] || { echo "ERROR: specify image type(s) or --all"; exit 1; }
+
+    local packages service_name
+    for t in "${types[@]}"; do
+        case "$t" in
+            stunnel) packages=stunnel;        service_name=stunnel ;;
+            nginx)   packages=nginx;          service_name=nginx ;;
+            haproxy) packages=haproxy;        service_name=haproxy ;;
+            ssh)     packages=openssh-server; service_name=sshd ;;
+            *)       echo "ERROR: unknown type: $t"; exit 1 ;;
+        esac
+
+        echo "=== Building ${t} base image ==="
+        podman build \
+            --build-arg BASE_IMAGE="${base_image}" \
+            --build-arg IMAGE_TYPE="${t}" \
+            --build-arg EXTRA_PACKAGES="${packages}" \
+            --build-arg SERVICE_NAME="${service_name}" \
+            -t "${registry}/${t}-pqc-base:${tag}" \
+            -f "${SCRIPT_DIR}/Containerfile.base" \
+            "${SCRIPT_DIR}/"
+        echo "=== ${t} base: ${registry}/${t}-pqc-base:${tag} ==="
+    done
+}
+
+cmd_seal() {
+    local registry="${DEFAULT_REGISTRY}"
+    local tag="${DEFAULT_TAG}"
+    local sb_key="${KEYS_DIR}/db.key"
+    local sb_cert="${KEYS_DIR}/db.crt"
+    local types=()
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --registry)   registry="$2"; shift 2 ;;
+            --tag)        tag="$2"; shift 2 ;;
+            --sb-key)     sb_key="$2"; shift 2 ;;
+            --sb-cert)    sb_cert="$2"; shift 2 ;;
+            --all)        types=(stunnel nginx haproxy ssh); shift ;;
+            *)            types+=("$1"); shift ;;
+        esac
+    done
+    [[ ${#types[@]} -gt 0 ]] || { echo "ERROR: specify image type(s) or --all"; exit 1; }
+    [[ -f "$sb_key" ]] || { echo "ERROR: SB key not found: $sb_key (run: pqc-sealed keygen)"; exit 1; }
+
+    for t in "${types[@]}"; do
+        echo "=== Sealing ${t} image ==="
+        podman build \
+            --cap-add SYS_ADMIN \
+            --secret "id=secureboot_key,src=${sb_key}" \
+            --secret "id=secureboot_cert,src=${sb_cert}" \
+            --build-arg IMAGE_TYPE="${t}" \
+            --build-arg BASE_REGISTRY="${registry}" \
+            -t "${registry}/${t}-pqc-sealed:${tag}" \
+            -f "${SCRIPT_DIR}/Containerfile.sealed" \
+            "${SCRIPT_DIR}/"
+        echo "=== ${t} sealed: ${registry}/${t}-pqc-sealed:${tag} ==="
+    done
+}
+
+cmd_deploy() {
+    local host="" mode="auto" idm_server="" idm_domain="" idm_otp="" image_type=""
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --host)       host="$2"; shift 2 ;;
+            --mode)       mode="$2"; shift 2 ;;
+            --idm-server) idm_server="$2"; shift 2 ;;
+            --idm-domain) idm_domain="$2"; shift 2 ;;
+            --idm-otp)    idm_otp="$2"; shift 2 ;;
+            *)            image_type="$1"; shift ;;
+        esac
+    done
+    [[ -n "$host" ]] || { echo "ERROR: --host required"; exit 1; }
+    [[ -n "$image_type" ]] || { echo "ERROR: image type required"; exit 1; }
+
+    local extra_vars="pqc_image_type=${image_type} pqc_cert_mode=${mode}"
+    [[ -z "$idm_server" ]] || extra_vars+=" pqc_idm_server=${idm_server}"
+    [[ -z "$idm_domain" ]] || extra_vars+=" pqc_idm_domain=${idm_domain}"
+    [[ -z "$idm_otp" ]]    || extra_vars+=" pqc_idm_otp=${idm_otp}"
+
+    ansible-playbook \
+        -i "${host}," \
+        -e "${extra_vars}" \
+        "${SCRIPT_DIR}/ansible/playbooks/deploy-selfsigned.yml"
+}
+
+cmd_verify() {
+    local host="" port="" image_type=""
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --host) host="$2"; shift 2 ;;
+            --port) port="$2"; shift 2 ;;
+            *)      image_type="$1"; shift ;;
+        esac
+    done
+    [[ -n "$host" ]] || { echo "ERROR: --host required"; exit 1; }
+    [[ -n "$image_type" ]] || image_type="stunnel"
+
+    if [[ "$image_type" == "ssh" ]]; then
+        local ssh_port="${port:-22}"
+        echo "=== Testing SSH PQC key exchange on ${host}:${ssh_port} ==="
+        ssh -v -o StrictHostKeyChecking=no -o BatchMode=yes \
+            -o KexAlgorithms=mlkem768x25519-sha256 \
+            -p "$ssh_port" "$host" true 2>&1 | grep -i 'kex\|mlkem\|key exchange'
+        echo ""
+        echo "=== Testing SSH classical fallback ==="
+        ssh -v -o StrictHostKeyChecking=no -o BatchMode=yes \
+            -o KexAlgorithms=curve25519-sha256 \
+            -p "$ssh_port" "$host" true 2>&1 | grep -i 'kex\|key exchange'
+    else
+        local tls_port="${port:-8445}"
+        echo "=== Testing PQC TLS on ${host}:${tls_port} ==="
+        echo Q | openssl s_client \
+            -connect "${host}:${tls_port}" \
+            -groups X25519MLKEM768 \
+            -brief 2>&1 | head -10
+        echo ""
+        echo "=== Testing classical TLS fallback ==="
+        echo Q | openssl s_client \
+            -connect "${host}:${tls_port}" \
+            -groups prime256v1 \
+            -brief 2>&1 | head -10
+    fi
+}
+
+cmd_lint() {
+    local registry="${DEFAULT_REGISTRY}"
+    local tag="${DEFAULT_TAG}"
+    local image_type="${1:-stunnel}"
+
+    echo "=== Linting ${image_type} base image ==="
+    podman run --rm "${registry}/${image_type}-pqc-base:${tag}" \
+        bootc container lint --fatal-warnings
+}
+
+cmd_status() {
+    echo "=== PQC Sealed Image Inventory ==="
+    podman images --filter "reference=*pqc*" --format "table {{.Repository}}:{{.Tag}}\t{{.Size}}\t{{.Created}}"
+    echo ""
+    echo "=== SB Keys ==="
+    if [[ -f "${KEYS_DIR}/db.key" ]]; then
+        echo "Present: ${KEYS_DIR}/db.key"
+        openssl x509 -in "${KEYS_DIR}/db.crt" -noout -subject -enddate 2>/dev/null
+    else
+        echo "Not generated (run: pqc-sealed keygen)"
+    fi
+}
+
+[[ $# -gt 0 ]] || usage
+CMD="$1"; shift
+case "$CMD" in
+    keygen)  cmd_keygen ;;
+    build)   cmd_build "$@" ;;
+    seal)    cmd_seal "$@" ;;
+    deploy)  cmd_deploy "$@" ;;
+    verify)  cmd_verify "$@" ;;
+    lint)    cmd_lint "$@" ;;
+    status)  cmd_status ;;
+    help|-h|--help) usage ;;
+    *)       echo "Unknown command: $CMD"; usage ;;
+esac

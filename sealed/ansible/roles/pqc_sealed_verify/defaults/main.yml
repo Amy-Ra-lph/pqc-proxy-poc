@@ -1,0 +1,9 @@
+pqc_verify_target_host: "{{ inventory_hostname }}"
+pqc_verify_target_port: 8445
+pqc_verify_image_type: stunnel
+pqc_verify_check_composefs: true
+pqc_verify_check_pqc_negotiation: true
+pqc_verify_check_service: true
+pqc_verify_check_certs: true
+pqc_verify_expected_curve: X25519MLKEM768
+pqc_verify_ssh_port: 22

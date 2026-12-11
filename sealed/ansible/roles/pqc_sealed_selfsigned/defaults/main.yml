@@ -1,0 +1,6 @@
+pqc_ca_dir: /etc/pki/pqc-ca
+pqc_ca_cn: "PQC Proxy PoC CA"
+pqc_ca_days: 3650
+pqc_ca_curve: prime256v1
+generate_ca: false
+distribute_ca: false

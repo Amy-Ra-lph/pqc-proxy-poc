@@ -1,0 +1,27 @@
+# Reusable snippet: test PQC TLS handshake against a target
+# Variables: target_host, target_port (default 443), expected_curve (default X25519MLKEM768)
+#
+# Usage:
+#   - ansible.builtin.include_tasks: snippets/test-pqc-tls.yml
+#     vars:
+#       target_host: proxy.example.com
+#       target_port: 8445
+
+- name: "PQC TLS handshake → {{ target_host | default('localhost') }}:{{ target_port | default(443) }}"
+  ansible.builtin.command:
+    cmd: >-
+      openssl s_client
+      -connect {{ target_host | default('localhost') }}:{{ target_port | default(443) }}
+      -groups {{ expected_curve | default('X25519MLKEM768') }}
+      -brief
+  register: _pqc_tls
+  failed_when: false
+  timeout: 10
+
+- name: Assert PQC negotiated
+  ansible.builtin.assert:
+    that: >-
+      (expected_curve | default('X25519MLKEM768')) in _pqc_tls.stderr or
+      (expected_curve | default('X25519MLKEM768')) in _pqc_tls.stdout
+    fail_msg: "PQC not negotiated: {{ _pqc_tls.stderr[:200] }}"
+    success_msg: "PQC {{ expected_curve | default('X25519MLKEM768') }} negotiated"

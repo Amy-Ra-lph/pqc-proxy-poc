@@ -1,0 +1,30 @@
+# Reusable snippet: verify host has PQC-capable OpenSSL
+# No variables needed — reports OpenSSL version and ML-KEM support
+#
+# Usage:
+#   - ansible.builtin.include_tasks: snippets/check-openssl-pqc.yml
+
+- name: Check OpenSSL version
+  ansible.builtin.command: openssl version
+  register: _ssl_version
+  changed_when: false
+
+- name: Check ML-KEM algorithm support
+  ansible.builtin.command: openssl list -kem-algorithms
+  register: _kem_algos
+  changed_when: false
+  failed_when: false
+
+- name: Check supported TLS groups
+  ansible.builtin.command: openssl ecparam -list_curves
+  register: _curves
+  changed_when: false
+  failed_when: false
+
+- name: Assert OpenSSL 3.5+ with ML-KEM
+  ansible.builtin.assert:
+    that:
+      - "'3.5' in _ssl_version.stdout or '3.6' in _ssl_version.stdout or '4.' in _ssl_version.stdout"
+      - "'ML-KEM' in _kem_algos.stdout or 'mlkem' in _kem_algos.stdout"
+    fail_msg: "OpenSSL {{ _ssl_version.stdout }} lacks ML-KEM — need 3.5+"
+    success_msg: "OpenSSL {{ _ssl_version.stdout | trim }} — ML-KEM supported"

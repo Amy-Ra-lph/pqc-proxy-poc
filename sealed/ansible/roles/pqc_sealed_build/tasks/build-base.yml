@@ -1,0 +1,20 @@
+- name: "Build {{ image_type }} base image"
+  containers.podman.podman_image:
+    name: "{{ pqc_build_registry }}/{{ image_type }}-pqc-base"
+    tag: "{{ pqc_build_tag }}"
+    path: "{{ pqc_build_containerfile_dir }}"
+    build:
+      file: "Containerfile.base"
+      extra_args: >-
+        --build-arg BASE_IMAGE={{ pqc_build_base_image }}
+        --build-arg IMAGE_TYPE={{ image_type }}
+        --build-arg EXTRA_PACKAGES={{ pqc_image_packages[image_type] }}
+        --build-arg SERVICE_NAME={{ pqc_image_services[image_type] | default(image_type) }}
+    state: build
+    force: true
+  register: base_build_result
+
+- name: "Verify {{ image_type }} base image built"
+  ansible.builtin.assert:
+    that: base_build_result is succeeded
+    fail_msg: "Failed to build {{ image_type }} base image"

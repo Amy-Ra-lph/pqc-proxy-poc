@@ -1,0 +1,25 @@
+- name: "Phase 1: Build sealed images on builder host"
+  hosts: pqc_builders
+  become: true
+  roles:
+    - role: pqc_sealed_build
+
+- name: "Phase 2: Configure crypto policy on proxy hosts"
+  hosts: pqc_proxies
+  become: true
+  roles:
+    - role: pqc_crypto_policy
+
+- name: "Phase 3: Deploy sealed images to proxy hosts"
+  hosts: pqc_proxies
+  become: true
+  roles:
+    - role: pqc_sealed_deploy
+
+- name: "Phase 4: Verify PQC negotiation"
+  hosts: pqc_proxies
+  become: true
+  roles:
+    - role: pqc_sealed_verify
+      vars:
+        pqc_verify_image_type: "{{ pqc_image_type | default('stunnel') }}"

@@ -1,0 +1,25 @@
+- name: "Push {{ image_type }} base image"
+  containers.podman.podman_image:
+    name: "{{ pqc_build_registry }}/{{ image_type }}-pqc-base"
+    tag: "{{ pqc_build_tag }}"
+    push: true
+    push_args:
+      dest: "{{ pqc_build_push_registry }}/{{ image_type }}-pqc-base:{{ pqc_build_tag }}"
+  loop: "{{ pqc_build_image_types }}"
+  loop_control:
+    loop_var: image_type
+  when: pqc_build_push_registry | length > 0
+
+- name: "Push {{ image_type }} sealed image"
+  containers.podman.podman_image:
+    name: "{{ pqc_build_registry }}/{{ image_type }}-pqc-sealed"
+    tag: "{{ pqc_build_tag }}"
+    push: true
+    push_args:
+      dest: "{{ pqc_build_push_registry }}/{{ image_type }}-pqc-sealed:{{ pqc_build_tag }}"
+  loop: "{{ pqc_build_image_types }}"
+  loop_control:
+    loop_var: image_type
+  when:
+    - pqc_build_push_registry | length > 0
+    - pqc_build_sealed | bool

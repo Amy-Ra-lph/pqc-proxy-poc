@@ -1,0 +1,29 @@
+- name: Check for existing SB keys
+  ansible.builtin.stat:
+    path: "{{ pqc_build_sb_key }}"
+  register: sb_key_stat
+
+- name: Create keys directory
+  ansible.builtin.file:
+    path: "{{ pqc_build_sb_key | dirname }}"
+    state: directory
+    mode: "0700"
+  when: not sb_key_stat.stat.exists
+
+- name: Generate test Secure Boot keys
+  ansible.builtin.command:
+    cmd: >-
+      openssl req -new -x509 -newkey rsa:2048 -nodes
+      -keyout {{ pqc_build_sb_key }}
+      -out {{ pqc_build_sb_cert }}
+      -days 3650
+      -subj "/CN=PQC Proxy PoC Secure Boot (TEST ONLY)"
+      -addext "extendedKeyUsage=codeSigning"
+    creates: "{{ pqc_build_sb_key }}"
+  when: not sb_key_stat.stat.exists
+
+- name: Set key permissions
+  ansible.builtin.file:
+    path: "{{ pqc_build_sb_key }}"
+    mode: "0600"
+  when: not sb_key_stat.stat.exists

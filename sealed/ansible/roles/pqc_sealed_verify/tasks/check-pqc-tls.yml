@@ -1,0 +1,36 @@
+- name: Test PQC TLS handshake
+  ansible.builtin.command:
+    cmd: >-
+      openssl s_client
+      -connect {{ pqc_verify_target_host }}:{{ pqc_verify_target_port }}
+      -groups {{ pqc_verify_expected_curve }}
+      -brief
+  register: tls_result
+  failed_when: false
+  timeout: 10
+
+- name: Assert PQC curve negotiated
+  ansible.builtin.assert:
+    that: >-
+      pqc_verify_expected_curve in tls_result.stderr or
+      pqc_verify_expected_curve in tls_result.stdout
+    fail_msg: >-
+      PQC curve {{ pqc_verify_expected_curve }} not negotiated.
+      stdout: {{ tls_result.stdout[:200] }}
+      stderr: {{ tls_result.stderr[:200] }}
+
+- name: Test classical fallback
+  ansible.builtin.command:
+    cmd: >-
+      openssl s_client
+      -connect {{ pqc_verify_target_host }}:{{ pqc_verify_target_port }}
+      -groups prime256v1
+      -brief
+  register: fallback_result
+  failed_when: false
+  timeout: 10
+
+- name: Assert classical fallback works
+  ansible.builtin.assert:
+    that: "'Verification' in fallback_result.stderr or 'CONNECTED' in fallback_result.stdout"
+    fail_msg: "Classical fallback failed — proxy should accept non-PQC clients"

@@ -1,0 +1,31 @@
+- name: Check composefs is active
+  ansible.builtin.command:
+    cmd: bootc status --json
+  register: bootc_status
+  changed_when: false
+
+- name: Parse bootc status
+  ansible.builtin.set_fact:
+    _bootc_info: "{{ bootc_status.stdout | from_json }}"
+
+- name: Check for composefs digest in kernel cmdline
+  ansible.builtin.command:
+    cmd: cat /proc/cmdline
+  register: cmdline
+  changed_when: false
+
+- name: Assert composefs verification present
+  ansible.builtin.assert:
+    that: "'composefs' in cmdline.stdout"
+    fail_msg: "composefs digest not found in kernel cmdline — image may not be sealed"
+  when: pqc_verify_check_composefs | bool
+
+- name: Check fs-verity on composefs overlay
+  ansible.builtin.command:
+    cmd: findmnt -n -o FSTYPE /
+  register: root_fstype
+  changed_when: false
+
+- name: Report root filesystem type
+  ansible.builtin.debug:
+    msg: "Root filesystem: {{ root_fstype.stdout | trim }}"
