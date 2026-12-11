@@ -52,12 +52,14 @@ git check-ignore sealed/keys/db.key >/dev/null 2>&1 \
 
 # 7. Ansible syntax check
 echo "--- Test: Ansible syntax ---"
-(cd sealed/ansible && ansible-playbook --syntax-check \
-    playbooks/deploy-idm.yml \
-    playbooks/deploy-selfsigned.yml \
-    playbooks/deploy-selfsigned-ca.yml) >/dev/null 2>&1 \
-    && result "Ansible playbooks: syntax OK" "true" \
-    || result "Ansible playbooks: syntax OK" "false"
+ANSIBLE_OK=true
+for pb in deploy-idm deploy-selfsigned deploy-selfsigned-ca build-all verify-deployment full-lifecycle quick-test; do
+    if [[ -f "sealed/ansible/playbooks/${pb}.yml" ]]; then
+        (cd sealed/ansible && ansible-playbook --syntax-check "playbooks/${pb}.yml") >/dev/null 2>&1 \
+            && result "${pb}: syntax OK" "true" \
+            || { result "${pb}: syntax FAIL" "false"; ANSIBLE_OK=false; }
+    fi
+done
 
 # 8. Sensitivity scan — check for internal hostnames/private paths only
 # Customer names and classification markers are checked by CI workflow
