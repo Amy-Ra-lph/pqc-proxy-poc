@@ -37,11 +37,14 @@ jobs:
         run: |
           EXIT=0
 
+          EXCLUDE="--exclude=sensitivity-scan.yml --exclude=validate-sealed.sh"
+
           echo "=== Scanning for customer names ==="
           if grep -rnEi '\b(AIG|Scotiabank|STAM|Ericsson)\b' \
                --include='*.md' --include='*.sh' --include='*.conf' \
                --include='*.cfg' --include='*.yaml' --include='*.yml' \
                --include='*.json' --include='*.html' --include='*.py' \
+               $EXCLUDE \
                . 2>/dev/null; then
             echo "::error::Customer names found in repo content"
             EXIT=1
@@ -52,6 +55,7 @@ jobs:
                --include='*.md' --include='*.sh' --include='*.conf' \
                --include='*.cfg' --include='*.yaml' --include='*.yml' \
                --include='*.json' --include='*.html' --include='*.py' \
+               $EXCLUDE \
                . 2>/dev/null; then
             echo "::error::Classification markers found — this is a public repo"
             EXIT=1
@@ -62,6 +66,7 @@ jobs:
                --include='*.md' --include='*.sh' --include='*.conf' \
                --include='*.cfg' --include='*.yaml' --include='*.yml' \
                --include='*.json' --include='*.html' --include='*.py' \
+               $EXCLUDE \
                . 2>/dev/null; then
             echo "::error::Private filesystem paths found in repo content"
             EXIT=1
@@ -72,6 +77,7 @@ jobs:
                --include='*.md' --include='*.sh' --include='*.conf' \
                --include='*.cfg' --include='*.yaml' --include='*.yml' \
                --include='*.json' --include='*.html' --include='*.py' \
+               $EXCLUDE \
                . 2>/dev/null; then
             echo "::error::Internal Red Hat hostnames found in repo content"
             EXIT=1
