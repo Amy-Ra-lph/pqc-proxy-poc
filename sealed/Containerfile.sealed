@@ -1,0 +1,25 @@
+# Tier 1: Universal sealed image
+# Requires: base image already built
+# Build with:
+#   podman build --secret id=secureboot_key,src=sealed/keys/db.key \
+#     --secret id=secureboot_cert,src=sealed/keys/db.crt \
+#     --build-arg IMAGE_TYPE=stunnel \
+#     -t <registry>/stunnel-pqc-sealed:latest \
+#     -f sealed/Containerfile.sealed sealed/
+ARG IMAGE_TYPE=stunnel
+FROM ghcr.io/amy-ra-lph/pqc-proxy-poc/${IMAGE_TYPE}-pqc-base:latest AS rootfs
+
+# Stage 2: split kernel from rootfs
+FROM quay.io/centos-bootc/bootc-image-builder:latest AS split
+COPY --from=rootfs / /rootfs
+RUN bootc container split-kernel-and-rootfs /rootfs
+
+# Stage 3: seal — generate signed UKI with composefs digest
+FROM split AS sealed
+RUN --mount=type=secret,id=secureboot_key \
+    --mount=type=secret,id=secureboot_cert \
+    bootc container ukify \
+      --rootfs /rootfs \
+      --signtool sbsign \
+      --secureboot-private-key /run/secrets/secureboot_key \
+      --secureboot-certificate /run/secrets/secureboot_cert

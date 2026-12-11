@@ -1,0 +1,15 @@
+[Unit]
+Description=PQC sealed image certificate provisioning
+After=network-online.target ipa-client-configure-first.service
+Wants=network-online.target
+ConditionPathExists=!/var/lib/certs/.provisioned
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/etc/pqc-sealed/image-type.env
+ExecStart=/usr/local/bin/provision-certs.sh --mode auto --type ${IMAGE_TYPE}
+ExecStartPost=/usr/bin/touch /var/lib/certs/.provisioned
+
+[Install]
+WantedBy=multi-user.target

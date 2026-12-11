@@ -22,4 +22,7 @@ RUN mkdir -p /var/lib/certs/${IMAGE_TYPE}
 RUN update-crypto-policies --set DEFAULT:PQ 2>/dev/null || true
 RUN systemctl enable ${SERVICE_NAME}
 
+COPY config/first-boot-certs.service /etc/systemd/system/first-boot-certs.service
+RUN systemctl enable first-boot-certs.service
+
 RUN bootc container lint --fatal-warnings
