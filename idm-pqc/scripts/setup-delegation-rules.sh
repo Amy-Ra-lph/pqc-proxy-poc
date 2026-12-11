@@ -97,6 +97,14 @@ chmod 600 /root/http-app.keytab
 # --- HTTPS certificate for the proxy (IdM CA, service cert) ----------------
 ensure_cert_dir "$(dirname "$HTTP_PROXY_CERT")"
 ensure_cert_dir "$(dirname "$HTTP_PROXY_KEY")"
+# The IdM host's certmonger requests this cert, so the IdM host needs write
+# ('manager') rights on the proxy service entry — otherwise IPA rejects the
+# request with 2100 "Insufficient 'write' privilege to the 'userCertificate'
+# attribute" (build #17708). Only the service's own host (proxy) is a manager
+# by default. Command name varies by IPA version (managedby -> manager).
+ipa service-add-manager "$PROXY_SPN" --hosts="$IDM_HOST" >/dev/null 2>&1 \
+    || ipa service-add-managedby "$PROXY_SPN" --hosts="$IDM_HOST" >/dev/null 2>&1 \
+    || log "WARN: could not add ${IDM_HOST} as manager of ${PROXY_SPN} — cert request may be rejected"
 if [[ -f "$HTTP_PROXY_CERT" ]] && ipa-getcert list -f "$HTTP_PROXY_CERT" 2>/dev/null | grep -q "status: MONITORING"; then
     log "proxy TLS cert already monitored"
 else
