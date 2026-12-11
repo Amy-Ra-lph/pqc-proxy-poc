@@ -25,14 +25,6 @@ kubectl apply -n $NS -f components.yaml
 Konflux will open PRs in the GitHub repo adding `.tekton/` pipeline definitions.
 Review and merge those PRs to activate builds.
 
-## Build Args Gap
-
-The sealed base images use `--build-arg IMAGE_TYPE=<type>` to differentiate
-packages/services. Konflux Tekton pipelines need parameterization for this.
-Options:
-- Separate Containerfiles per image type (simplest)
-- Tekton pipeline params in `.tekton/` PipelineRun definitions
-
 ## Notes
 
 - These manifests build Tier 0 (unsigned base) images only

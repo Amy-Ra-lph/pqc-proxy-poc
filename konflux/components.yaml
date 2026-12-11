@@ -1,5 +1,5 @@
 ---
-# Sealed base images — built from sealed/Containerfile.base with per-type build args
+# Per-type Containerfiles — no build args, Konflux-native
 # Each produces a bootc-compatible base image (Tier 0, unsigned)
 # Customers seal these with their own Secure Boot keys (Tier 1/2)
 
@@ -21,9 +21,7 @@ spec:
       url: https://github.com/Amy-Ra-lph/pqc-proxy-poc.git
       revision: main
       context: sealed/
-      dockerfileUrl: Containerfile.base
-  # containerImage set by image controller, or override:
-  # containerImage: quay.io/rhel-security/stunnel-pqc-base
+      dockerfileUrl: Containerfile.stunnel
 ---
 apiVersion: appstudio.redhat.com/v1alpha1
 kind: Component
@@ -43,7 +41,7 @@ spec:
       url: https://github.com/Amy-Ra-lph/pqc-proxy-poc.git
       revision: main
       context: sealed/
-      dockerfileUrl: Containerfile.base
+      dockerfileUrl: Containerfile.nginx
 ---
 apiVersion: appstudio.redhat.com/v1alpha1
 kind: Component
@@ -63,7 +61,7 @@ spec:
       url: https://github.com/Amy-Ra-lph/pqc-proxy-poc.git
       revision: main
       context: sealed/
-      dockerfileUrl: Containerfile.base
+      dockerfileUrl: Containerfile.haproxy
 ---
 apiVersion: appstudio.redhat.com/v1alpha1
 kind: Component
@@ -83,9 +81,9 @@ spec:
       url: https://github.com/Amy-Ra-lph/pqc-proxy-poc.git
       revision: main
       context: sealed/
-      dockerfileUrl: Containerfile.base
+      dockerfileUrl: Containerfile.ssh
 ---
-# Squid egress proxy — separate Containerfile, not part of sealed pipeline
+# Squid egress proxy — separate directory, own Containerfile
 apiVersion: appstudio.redhat.com/v1alpha1
 kind: Component
 metadata:

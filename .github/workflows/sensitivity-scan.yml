@@ -91,19 +91,6 @@ jobs:
     strategy:
       matrix:
         image_type: [stunnel, nginx, haproxy, ssh]
-        include:
-          - image_type: stunnel
-            extra_packages: stunnel
-            service_name: stunnel
-          - image_type: nginx
-            extra_packages: nginx
-            service_name: nginx
-          - image_type: haproxy
-            extra_packages: haproxy
-            service_name: haproxy
-          - image_type: ssh
-            extra_packages: "openssh-server openssh-clients"
-            service_name: sshd
     steps:
       - uses: actions/checkout@v4
 
@@ -113,11 +100,8 @@ jobs:
       - name: Build base image
         run: |
           podman build \
-            --build-arg IMAGE_TYPE=${{ matrix.image_type }} \
-            --build-arg EXTRA_PACKAGES="${{ matrix.extra_packages }}" \
-            --build-arg SERVICE_NAME=${{ matrix.service_name }} \
             -t ${{ matrix.image_type }}-pqc-base:latest \
-            -f sealed/Containerfile.base sealed/
+            -f sealed/Containerfile.${{ matrix.image_type }} sealed/
 
       - name: Build sealed image
         run: |
@@ -126,6 +110,7 @@ jobs:
             --secret id=secureboot_key,src=sealed/keys/db.key \
             --secret id=secureboot_cert,src=sealed/keys/db.crt \
             --build-arg IMAGE_TYPE=${{ matrix.image_type }} \
+            --build-arg BASE_REGISTRY=localhost \
             -t ${{ matrix.image_type }}-pqc-sealed:latest \
             -f sealed/Containerfile.sealed sealed/
 
@@ -146,19 +131,6 @@ jobs:
     strategy:
       matrix:
         image_type: [stunnel, nginx, haproxy, ssh]
-        include:
-          - image_type: stunnel
-            extra_packages: stunnel
-            service_name: stunnel
-          - image_type: nginx
-            extra_packages: nginx
-            service_name: nginx
-          - image_type: haproxy
-            extra_packages: haproxy
-            service_name: haproxy
-          - image_type: ssh
-            extra_packages: "openssh-server openssh-clients"
-            service_name: sshd
     steps:
       - uses: actions/checkout@v4
 
@@ -189,11 +161,8 @@ jobs:
       - name: Build base image
         run: |
           podman build \
-            --build-arg IMAGE_TYPE=${{ matrix.image_type }} \
-            --build-arg EXTRA_PACKAGES="${{ matrix.extra_packages }}" \
-            --build-arg SERVICE_NAME=${{ matrix.service_name }} \
             -t ${{ matrix.image_type }}-pqc-base:latest \
-            -f sealed/Containerfile.base sealed/
+            -f sealed/Containerfile.${{ matrix.image_type }} sealed/
 
       - name: Tag and push base image
         run: |
