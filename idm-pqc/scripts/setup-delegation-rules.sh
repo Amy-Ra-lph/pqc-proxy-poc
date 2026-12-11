@@ -70,7 +70,7 @@ log "ok-to-auth-as-delegate set (idempotent)"
 # --all: RHEL 10 IPA hides ok_to_auth_as_delegate in the default service-show
 # output (it printed only principal/keytab/managed-by), so the bare check
 # failed even though the mod succeeded with exit 0 (build #17695).
-if ipa service-show "$PROXY_SPN" --all | grep -qiE "delegate[^:]*: *true|ok_to_auth.*true"; then
+if ipa service-show "$PROXY_SPN" --all | grep -qiE "delegate[^:]*: *true|ok_to_auth.*true|trusted to authenticate as user: *true"; then
     log "confirmed: proxy service flagged ok-to-auth-as-delegate"
 else
     ipa service-show "$PROXY_SPN" --all
