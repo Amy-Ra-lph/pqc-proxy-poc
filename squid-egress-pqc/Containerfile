@@ -1,0 +1,24 @@
+FROM quay.io/centos-bootc/centos-bootc:stream10 AS base
+
+RUN dnf install -y squid openssl && dnf clean all
+
+# Generate interception CA (replaced at deploy time with org CA)
+RUN mkdir -p /etc/squid/ssl_cert && \
+    openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+      -days 3650 -nodes -x509 \
+      -subj "/CN=PQC Egress Proxy CA/O=PQC Proxy PoC" \
+      -keyout /etc/squid/ssl_cert/ca-key.pem \
+      -out /etc/squid/ssl_cert/ca-cert.pem && \
+    cat /etc/squid/ssl_cert/ca-cert.pem /etc/squid/ssl_cert/ca-key.pem \
+      > /etc/squid/ssl_cert/ca-combined.pem && \
+    chmod 600 /etc/squid/ssl_cert/ca-key.pem /etc/squid/ssl_cert/ca-combined.pem
+
+# Initialize SSL certificate database for dynamic cert generation
+RUN /usr/lib64/squid/security_file_certgen -c -s /var/spool/squid/ssl_db -M 64MB && \
+    chown -R squid:squid /var/spool/squid/ssl_db
+
+COPY squid.conf /etc/squid/squid.conf
+
+EXPOSE 3128 3129
+
+CMD ["squid", "-N", "-f", "/etc/squid/squid.conf"]

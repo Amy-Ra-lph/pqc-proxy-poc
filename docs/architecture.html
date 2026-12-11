@@ -476,6 +476,7 @@ footer {
   <a href="#haproxy">HAProxy</a>
   <a href="#stunnel">stunnel</a>
   <a href="#ssh">SSH Bastion</a>
+  <a href="#egress">Egress Proxy</a>
   <a href="#sealed">Sealed Images</a>
   <a href="#validated">Validated</a>
   <a href="#proof">Proof</a>
@@ -486,9 +487,9 @@ footer {
 <!-- ═══════════════════ HERO ═══════════════════ -->
 <div class="hero" id="overview">
   <h1><span>PQC</span> Proxy + Bastion</h1>
-  <p class="subtitle">Post-quantum boundary protection for legacy RHEL 6/7/8 — four patterns, zero OS changes. Architecture, connection flows, and threat status.</p>
+  <p class="subtitle">Post-quantum boundary protection for legacy RHEL 4&ndash;8 &mdash; five patterns (ingress + egress), zero OS changes. Architecture, connection flows, and threat status.</p>
   <div class="stats">
-    <div class="stat"><div class="num">4</div><div class="label">Proxy Patterns</div></div>
+    <div class="stat"><div class="num">5</div><div class="label">Proxy Patterns</div></div>
     <div class="stat"><div class="num">Sealed</div><div class="label">bootc + UKI + fs-verity</div></div>
     <div class="stat"><div class="num">33</div><div class="label">Threats Assessed</div></div>
     <div class="stat"><div class="num">150&micro;s</div><div class="label">PQC Overhead</div></div>
@@ -662,6 +663,121 @@ footer {
   }
 }
   </div>
+</section>
+
+<!-- ═══════════════════ EGRESS PROXY ═══════════════════ -->
+<section id="egress">
+  <h2>Pattern 5: TLS-Intercepting Egress Proxy</h2>
+  <p>When legacy systems need to reach external services over PQC-protected connections. The proxy generates a local CA, legacy systems trust it, and all outbound HTTPS is transparently intercepted and re-encrypted with PQC TLS 1.3.</p>
+
+  <div class="pattern-header">
+    <div>
+      <h3>squid ssl-bump + PQC outbound</h3>
+      <span style="font-size:0.9rem; color:var(--text-secondary)">OpenSSL 3.5+ &bull; X25519MLKEM768 outbound</span>
+    </div>
+    <span class="tag tag-tls">TLS</span>
+  </div>
+
+  <div class="arch-diagram">
+    <div class="arch-row">
+      <div class="arch-box backend">Legacy RHEL<br><small style="color:var(--text-secondary)">RHEL 5 / 6 / 7 / 8</small></div>
+      <div class="arch-arrow classical">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">Classical TLS (proxy CA)</span>
+      </div>
+      <div class="arch-box pqc">squid ssl-bump<br><small>RHEL 10.2+ &bull; intercept + re-encrypt</small></div>
+      <div class="arch-arrow quantum">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">TLS 1.3 X25519MLKEM768</span>
+      </div>
+      <div class="arch-box client">External Service<br><small style="color:var(--text-secondary)">Cloud API, registry, SaaS</small></div>
+    </div>
+  </div>
+
+  <h3>How It Works</h3>
+  <div class="evidence-grid">
+    <div class="evidence-block">
+      <span class="ev-label">Step 1: Deploy proxy CA to legacy systems</span>
+<span class="ev-comment"># Extract CA from proxy container</span>
+<span class="ev-key">podman cp</span> squid-egress:/etc/squid/ssl_cert/ca-cert.pem /tmp/proxy-ca.pem
+
+<span class="ev-comment"># Install on each legacy RHEL system</span>
+<span class="ev-key">cp</span> proxy-ca.pem /etc/pki/ca-trust/source/anchors/
+<span class="ev-key">update-ca-trust</span>
+    </div>
+    <div class="evidence-block">
+      <span class="ev-label">Step 2: Route traffic through proxy</span>
+<span class="ev-comment"># Option A: Explicit proxy (env var)</span>
+<span class="ev-key">export</span> HTTPS_PROXY=http://proxy:3128
+
+<span class="ev-comment"># Option B: Transparent intercept (nftables)</span>
+nft add rule inet nat prerouting \
+  ip saddr <span class="ev-key">10.0.2.0/24</span> tcp dport 443 \
+  dnat to <span class="ev-key">10.0.2.10:3129</span>
+    </div>
+  </div>
+
+  <div class="config-block">
+    <span class="header-label">squid.conf &mdash; Key directives</span>
+<span class="comment"># Intercept port (transparent mode via nftables DNAT)</span>
+<span class="key">https_port</span> <span class="val">3130 intercept ssl-bump</span> \
+  cert=/etc/squid/ssl_cert/ca-cert.pem \
+  key=/etc/squid/ssl_cert/ca-key.pem \
+  generate-host-certificates=on
+
+<span class="comment"># Bump all TLS — peek at SNI, then intercept</span>
+<span class="key">ssl_bump</span> <span class="val">peek step1</span>
+<span class="key">ssl_bump</span> <span class="val">bump all</span>
+
+<span class="comment"># Force PQC on all outbound connections</span>
+<span class="key">tls_outgoing_options</span> <span class="val">min-version=1.3</span>
+  </div>
+
+  <h3>Deployment Modes</h3>
+  <div class="deploy-options">
+    <div class="deploy-option">
+      <h4>Explicit Proxy</h4>
+      <div class="best-for">Simplest &mdash; set HTTP_PROXY</div>
+      <p>Legacy system sets <code>HTTPS_PROXY</code> env var or per-app proxy config. Works with curl, yum/dnf, pip, most HTTP libraries. No network changes.</p>
+    </div>
+    <div class="deploy-option">
+      <h4>Transparent Intercept</h4>
+      <div class="best-for">Zero app changes &mdash; nftables redirect</div>
+      <p>Network gateway or legacy host redirects all port-443 traffic to the proxy via DNAT. Apps have no idea a proxy exists. Requires network-level control.</p>
+    </div>
+    <div class="deploy-option">
+      <h4>stunnel Client Mode</h4>
+      <div class="best-for">Per-service &mdash; no proxy awareness needed</div>
+      <p>stunnel on the legacy host listens locally, wraps outbound connections in PQC TLS to the proxy. App connects to <code>localhost:port</code>. Works on RHEL 5+.</p>
+    </div>
+  </div>
+
+  <h3>Limitations &amp; Professional Services</h3>
+  <table>
+    <tr><th>Consideration</th><th>Impact</th><th>Mitigation</th></tr>
+    <tr>
+      <td><strong>Mutual TLS (mTLS)</strong></td>
+      <td style="color:var(--rh-red)">Not supported</td>
+      <td>Proxy cannot relay client certificates to upstream. mTLS endpoints must bypass the proxy or use a dedicated stunnel tunnel.</td>
+    </tr>
+    <tr>
+      <td><strong>Certificate pinning</strong></td>
+      <td style="color:var(--rh-red)">Breaks pinned apps</td>
+      <td>Apps that pin specific CA certs will reject the proxy CA. Must be excluded from interception via <code>ssl_bump splice</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Non-HTTP protocols</strong></td>
+      <td style="color:var(--rh-orange)">Case-by-case</td>
+      <td>LDAPS, database TLS, custom protocols need per-service stunnel tunnels rather than HTTP-layer interception.</td>
+    </tr>
+    <tr>
+      <td><strong>App proxy support</strong></td>
+      <td style="color:var(--rh-orange)">Varies by app</td>
+      <td>Not all software respects <code>HTTPS_PROXY</code>. Transparent mode or stunnel covers these, but requires per-environment analysis.</td>
+    </tr>
+  </table>
+
+  <p style="margin-top:1.5rem"><strong>Recommendation:</strong> The egress proxy pattern covers most outbound HTTPS traffic transparently, but every customer environment has unique applications, mTLS requirements, and network topology. We recommend <strong>professional services engagement</strong> to analyze the specific situation on the ground &mdash; inventory which services use mTLS or cert pinning, determine the right mix of transparent interception vs. dedicated tunnels, and validate the deployment before production rollout.</p>
 </section>
 
 <!-- ═══════════════════ COMPATIBILITY ═══════════════════ -->
