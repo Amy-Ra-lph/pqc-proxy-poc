@@ -98,8 +98,15 @@ else
         -K "ldap/${IDM_HOST}" \
         -N "CN=${IDM_HOST}" \
         -D localhost
-    # -w waits for issuance; timeout guards against a wedged certmonger
-    timeout 120 ipa-getcert list -w -f /etc/stunnel/certs/idm.pem \
+    # Poll for MONITORING: RHEL 10.2 certmonger dropped `-w` from `list`,
+    # so wait via a bounded loop instead (60x2s ~= the old 120s timeout)
+    for i in $(seq 1 60); do
+        ipa-getcert list -f /etc/stunnel/certs/idm.pem 2>/dev/null \
+            | grep -q 'status: MONITORING' && break
+        sleep 2
+    done
+    ipa-getcert list -f /etc/stunnel/certs/idm.pem 2>/dev/null \
+        | grep -q 'status: MONITORING' \
         || die "certmonger did not issue stunnel cert within 120s (ipa-getcert list for detail)"
 fi
 chmod 640 /etc/stunnel/private/idm.key

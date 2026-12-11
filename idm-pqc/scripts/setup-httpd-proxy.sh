@@ -82,7 +82,14 @@ if ! have_staged; then
             -K "HTTP/${PROXY_HOST}" \
             -N "CN=${PROXY_HOST}" \
             -D "$PROXY_HOST"
-        timeout 120 ipa-getcert list -w -f "$HTTP_PROXY_CERT" \
+        # RHEL 10.2 certmonger dropped `-w` from `list` — poll for MONITORING
+        for i in $(seq 1 60); do
+            ipa-getcert list -f "$HTTP_PROXY_CERT" 2>/dev/null \
+                | grep -q 'status: MONITORING' && break
+            sleep 2
+        done
+        ipa-getcert list -f "$HTTP_PROXY_CERT" 2>/dev/null \
+            | grep -q 'status: MONITORING' \
             || die "certmonger did not issue proxy cert within 120s"
     fi
     chmod 600 "$HTTP_PROXY_KEY"
