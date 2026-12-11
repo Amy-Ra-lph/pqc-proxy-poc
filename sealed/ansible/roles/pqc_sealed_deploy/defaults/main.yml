@@ -1,0 +1,10 @@
+pqc_cert_mode: auto          # idm | selfsigned | auto
+pqc_image_type: stunnel      # stunnel | nginx | haproxy | ssh
+pqc_image_registry: "ghcr.io/amy-ra-lph/pqc-proxy-poc"
+pqc_image_tag: latest
+pqc_idm_server: ""
+pqc_idm_domain: ""
+pqc_idm_realm: ""
+pqc_idm_otp: ""              # one-time password for IPA enrollment
+pqc_cert_validity: 825
+pqc_sealed_tier: 1           # 1 = universal, 2 = production-hardened

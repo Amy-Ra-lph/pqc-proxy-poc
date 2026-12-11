@@ -1,0 +1,9 @@
+- name: Provision certificates
+  ansible.builtin.command: >
+    /usr/local/bin/provision-certs.sh
+    --mode {{ pqc_cert_mode }}
+    --type {{ pqc_image_type }}
+    --validity {{ pqc_cert_validity }}
+  register: provision_result
+  changed_when: "'Generated' in provision_result.stdout or 'Requesting' in provision_result.stdout"
+  notify: Restart service after cert change

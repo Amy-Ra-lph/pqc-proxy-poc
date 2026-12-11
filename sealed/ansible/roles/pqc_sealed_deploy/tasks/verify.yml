@@ -1,0 +1,41 @@
+- name: Set cert path for SSH
+  ansible.builtin.set_fact:
+    pqc_cert_path: /var/lib/ssh-host-keys
+  when: pqc_image_type == 'ssh'
+
+- name: Set cert path for proxy types
+  ansible.builtin.set_fact:
+    pqc_cert_path: "/var/lib/certs/{{ pqc_image_type }}"
+  when: pqc_image_type != 'ssh'
+
+- name: Check cert files exist
+  ansible.builtin.stat:
+    path: "{{ pqc_cert_path }}"
+  register: cert_dir
+
+- name: Fail if certs missing
+  ansible.builtin.fail:
+    msg: "Certificate directory {{ pqc_cert_path }} does not exist"
+  when: not cert_dir.stat.exists
+
+- name: Check service is active
+  ansible.builtin.command: "systemctl is-active {{ pqc_image_type }}"
+  register: service_status
+  changed_when: false
+  failed_when: service_status.rc != 0
+
+- name: Check composefs status
+  ansible.builtin.shell: >
+    bootc status --json |
+    python3 -c "import sys,json; d=json.load(sys.stdin);
+    print(d.get('status',{}).get('booted',{}).get('image',{}).get('composefs','unknown'))"
+  register: composefs_status
+  changed_when: false
+
+- name: Report deployment status
+  ansible.builtin.debug:
+    msg: >
+      Deployment verified:
+      cert_path={{ pqc_cert_path }} exists={{ cert_dir.stat.exists }},
+      service={{ service_status.stdout }},
+      composefs={{ composefs_status.stdout }}

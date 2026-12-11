@@ -1,0 +1,25 @@
+- name: Set image reference for Tier 1
+  ansible.builtin.set_fact:
+    pqc_image_ref: "{{ pqc_image_registry }}/{{ pqc_image_type }}-pqc-sealed:{{ pqc_image_tag }}"
+  when: pqc_sealed_tier == 1
+
+- name: Set image reference for Tier 2
+  ansible.builtin.set_fact:
+    pqc_image_ref: "{{ pqc_image_registry }}/{{ pqc_image_type }}-pqc-base:{{ pqc_image_tag }}"
+  when: pqc_sealed_tier == 2
+
+- name: Check current booted image
+  ansible.builtin.command: bootc status --json
+  register: bootc_status
+  changed_when: false
+
+- name: Switch to sealed image
+  ansible.builtin.command: >
+    bootc switch --transport registry {{ pqc_image_ref }}
+  when: pqc_image_ref not in bootc_status.stdout
+  register: bootc_switch
+
+- name: Reboot after image switch
+  ansible.builtin.reboot:
+    reboot_timeout: 300
+  when: bootc_switch is changed

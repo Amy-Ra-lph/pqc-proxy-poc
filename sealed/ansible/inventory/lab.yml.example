@@ -1,0 +1,15 @@
+all:
+  children:
+    pqc_ca:
+      hosts:
+        ca.example.com:
+    pqc_proxies:
+      hosts:
+        stunnel-proxy.example.com:
+          pqc_image_type: stunnel
+        nginx-proxy.example.com:
+          pqc_image_type: nginx
+        haproxy-proxy.example.com:
+          pqc_image_type: haproxy
+        ssh-bastion.example.com:
+          pqc_image_type: ssh

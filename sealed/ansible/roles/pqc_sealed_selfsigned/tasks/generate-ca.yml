@@ -1,0 +1,31 @@
+- name: Create CA directory
+  ansible.builtin.file:
+    path: /etc/pqc-selfsigned-ca
+    state: directory
+    mode: "0700"
+
+- name: Check if CA already exists
+  ansible.builtin.stat:
+    path: /etc/pqc-selfsigned-ca/ca.crt
+  register: ca_cert
+
+- name: Generate CA private key
+  ansible.builtin.command: >
+    openssl ecparam -genkey -name prime256v1 -noout
+    -out /etc/pqc-selfsigned-ca/ca.key
+  when: not ca_cert.stat.exists
+
+- name: Set CA key permissions
+  ansible.builtin.file:
+    path: /etc/pqc-selfsigned-ca/ca.key
+    mode: "0600"
+  when: not ca_cert.stat.exists
+
+- name: Generate CA certificate
+  ansible.builtin.command: >
+    openssl req -new -x509
+    -key /etc/pqc-selfsigned-ca/ca.key
+    -out /etc/pqc-selfsigned-ca/ca.crt
+    -days 3650
+    -subj "/CN=PQC Self-Signed CA/O=PQC Proxy PoC"
+  when: not ca_cert.stat.exists

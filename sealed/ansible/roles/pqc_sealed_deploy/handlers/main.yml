@@ -1,0 +1,5 @@
+- name: Restart service after cert change
+  ansible.builtin.systemd:
+    name: "{{ pqc_image_type }}"
+    state: restarted
+    daemon_reload: true
