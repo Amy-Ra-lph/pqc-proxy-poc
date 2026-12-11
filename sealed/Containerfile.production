@@ -1,0 +1,35 @@
+# Tier 2: Production-hardened sealed image
+# Customer layers their IPA CA cert onto the base, then seals with their own
+# Secure Boot keys. The IPA CA is composefs-verified in the resulting image.
+#
+# Usage:
+#   1. Replace my-idm-ca.pem with your IPA domain's CA certificate
+#   2. Replace --secret paths with your Secure Boot signing keys
+#   3. Build: podman build --secret id=secureboot_key,src=<your-db.key> \
+#             --secret id=secureboot_cert,src=<your-db.crt> \
+#             --build-arg IMAGE_TYPE=stunnel \
+#             -t <your-registry>/stunnel-pqc-sealed:latest \
+#             -f Containerfile.production .
+
+ARG IMAGE_TYPE=stunnel
+FROM ghcr.io/amy-ra-lph/pqc-proxy-poc/${IMAGE_TYPE}-pqc-base:latest AS rootfs
+
+# Layer your IPA CA certificate — this will be sealed (composefs-verified)
+COPY my-idm-ca.pem /etc/pki/ca-trust/source/anchors/my-idm-ca.pem
+RUN update-ca-trust
+RUN bootc container lint --fatal-warnings
+
+# Stage 2: split
+FROM quay.io/centos-bootc/bootc-image-builder:latest AS split
+COPY --from=rootfs / /rootfs
+RUN bootc container split-kernel-and-rootfs /rootfs
+
+# Stage 3: seal with YOUR Secure Boot keys
+FROM split AS sealed
+RUN --mount=type=secret,id=secureboot_key \
+    --mount=type=secret,id=secureboot_cert \
+    bootc container ukify \
+      --rootfs /rootfs \
+      --signtool sbsign \
+      --secureboot-private-key /run/secrets/secureboot_key \
+      --secureboot-certificate /run/secrets/secureboot_cert
