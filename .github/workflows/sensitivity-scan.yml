@@ -17,8 +17,9 @@ on:
     branches: [main]
 
 env:
-  GHCR_REGISTRY: ghcr.io/${{ github.repository }}
+  GHCR_REGISTRY: ghcr.io/amy-ra-lph/pqc-proxy-poc
   QUAY_REGISTRY: quay.io/rhel-security
+  BASE_IMAGE: quay.io/centos-bootc/centos-bootc:stream10
 
 jobs:
   scan:
@@ -100,6 +101,7 @@ jobs:
       - name: Build base image
         run: |
           podman build \
+            --build-arg BASE_IMAGE=${{ env.BASE_IMAGE }} \
             -t ${{ matrix.image_type }}-pqc-base:latest \
             -f sealed/Containerfile.${{ matrix.image_type }} sealed/
 
@@ -161,6 +163,7 @@ jobs:
       - name: Build base image
         run: |
           podman build \
+            --build-arg BASE_IMAGE=${{ env.BASE_IMAGE }} \
             -t ${{ matrix.image_type }}-pqc-base:latest \
             -f sealed/Containerfile.${{ matrix.image_type }} sealed/
 
