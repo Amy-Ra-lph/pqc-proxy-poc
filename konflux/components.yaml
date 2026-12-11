@@ -1,0 +1,107 @@
+---
+# Sealed base images — built from sealed/Containerfile.base with per-type build args
+# Each produces a bootc-compatible base image (Tier 0, unsigned)
+# Customers seal these with their own Secure Boot keys (Tier 1/2)
+
+apiVersion: appstudio.redhat.com/v1alpha1
+kind: Component
+metadata:
+  name: stunnel-pqc-base
+  # namespace: <your-konflux-namespace>
+  annotations:
+    build.appstudio.openshift.io/request: configure-pac
+    build.appstudio.openshift.io/pipeline: '{"name":"docker-build","bundle":"latest"}'
+    git-provider: github
+    git-provider-url: https://github.com
+spec:
+  application: pqc-proxy
+  componentName: stunnel-pqc-base
+  source:
+    git:
+      url: https://github.com/Amy-Ra-lph/pqc-proxy-poc.git
+      revision: main
+      context: sealed/
+      dockerfileUrl: Containerfile.base
+  # containerImage set by image controller, or override:
+  # containerImage: quay.io/rhel-security/stunnel-pqc-base
+---
+apiVersion: appstudio.redhat.com/v1alpha1
+kind: Component
+metadata:
+  name: nginx-pqc-base
+  # namespace: <your-konflux-namespace>
+  annotations:
+    build.appstudio.openshift.io/request: configure-pac
+    build.appstudio.openshift.io/pipeline: '{"name":"docker-build","bundle":"latest"}'
+    git-provider: github
+    git-provider-url: https://github.com
+spec:
+  application: pqc-proxy
+  componentName: nginx-pqc-base
+  source:
+    git:
+      url: https://github.com/Amy-Ra-lph/pqc-proxy-poc.git
+      revision: main
+      context: sealed/
+      dockerfileUrl: Containerfile.base
+---
+apiVersion: appstudio.redhat.com/v1alpha1
+kind: Component
+metadata:
+  name: haproxy-pqc-base
+  # namespace: <your-konflux-namespace>
+  annotations:
+    build.appstudio.openshift.io/request: configure-pac
+    build.appstudio.openshift.io/pipeline: '{"name":"docker-build","bundle":"latest"}'
+    git-provider: github
+    git-provider-url: https://github.com
+spec:
+  application: pqc-proxy
+  componentName: haproxy-pqc-base
+  source:
+    git:
+      url: https://github.com/Amy-Ra-lph/pqc-proxy-poc.git
+      revision: main
+      context: sealed/
+      dockerfileUrl: Containerfile.base
+---
+apiVersion: appstudio.redhat.com/v1alpha1
+kind: Component
+metadata:
+  name: ssh-pqc-base
+  # namespace: <your-konflux-namespace>
+  annotations:
+    build.appstudio.openshift.io/request: configure-pac
+    build.appstudio.openshift.io/pipeline: '{"name":"docker-build","bundle":"latest"}'
+    git-provider: github
+    git-provider-url: https://github.com
+spec:
+  application: pqc-proxy
+  componentName: ssh-pqc-base
+  source:
+    git:
+      url: https://github.com/Amy-Ra-lph/pqc-proxy-poc.git
+      revision: main
+      context: sealed/
+      dockerfileUrl: Containerfile.base
+---
+# Squid egress proxy — separate Containerfile, not part of sealed pipeline
+apiVersion: appstudio.redhat.com/v1alpha1
+kind: Component
+metadata:
+  name: squid-egress-pqc
+  # namespace: <your-konflux-namespace>
+  annotations:
+    build.appstudio.openshift.io/request: configure-pac
+    build.appstudio.openshift.io/pipeline: '{"name":"docker-build","bundle":"latest"}'
+    git-provider: github
+    git-provider-url: https://github.com
+spec:
+  application: pqc-proxy
+  componentName: squid-egress-pqc
+  source:
+    git:
+      url: https://github.com/Amy-Ra-lph/pqc-proxy-poc.git
+      revision: main
+      context: squid-egress-pqc/
+      dockerfileUrl: Containerfile
