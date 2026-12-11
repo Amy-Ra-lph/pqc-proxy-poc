@@ -99,26 +99,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Generate test SB keys
-        run: bash sealed/generate-keys.sh
-
       - name: Build base image
         run: |
           podman build \
             --build-arg BASE_IMAGE=${{ env.BASE_IMAGE }} \
             -t ${{ matrix.image_type }}-pqc-base:latest \
             -f sealed/Containerfile.${{ matrix.image_type }} sealed/
-
-      - name: Build sealed image
-        run: |
-          podman build \
-            --cap-add SYS_ADMIN \
-            --secret id=secureboot_key,src=sealed/keys/db.key \
-            --secret id=secureboot_cert,src=sealed/keys/db.crt \
-            --build-arg IMAGE_TYPE=${{ matrix.image_type }} \
-            --build-arg BASE_REGISTRY=localhost \
-            -t ${{ matrix.image_type }}-pqc-sealed:latest \
-            -f sealed/Containerfile.sealed sealed/
 
   build-egress-check:
     runs-on: ubuntu-latest
@@ -129,8 +115,10 @@ jobs:
       - name: Build squid egress image
         run: podman build -t squid-egress-pqc:latest squid-egress-pqc/
 
-  # --- Push to main: build + push to GHCR + Quay ---
-  build-and-push-sealed:
+  # --- Push to main: build base images + push to Quay ---
+  # Sealed images are NOT pushed — sealing is a customer-side operation
+  # with their own Secure Boot keys (see docs/deployment-guide.md)
+  build-and-push:
     runs-on: ubuntu-latest
     needs: scan
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -140,22 +128,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Generate test SB keys
-        run: bash sealed/generate-keys.sh
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Log in to Quay.io
         uses: docker/login-action@v3
         with:
           registry: quay.io
           username: ${{ secrets.QUAY_ROBOT_USERNAME }}
           password: ${{ secrets.QUAY_ROBOT_TOKEN }}
+
+      - name: Log in to GHCR
+        continue-on-error: true
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set image tags
         id: tags
@@ -171,7 +157,7 @@ jobs:
             -t ${{ matrix.image_type }}-pqc-base:latest \
             -f sealed/Containerfile.${{ matrix.image_type }} sealed/
 
-      - name: Push base image to Quay
+      - name: Push to Quay
         run: |
           for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
             podman tag ${{ matrix.image_type }}-pqc-base:latest \
@@ -179,7 +165,7 @@ jobs:
             podman push "$QUAY_REGISTRY/${{ matrix.image_type }}-pqc-base:${tag}"
           done
 
-      - name: Push base image to GHCR
+      - name: Push to GHCR
         continue-on-error: true
         run: |
           for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
@@ -188,41 +174,11 @@ jobs:
             podman push "$GHCR_REGISTRY/${{ matrix.image_type }}-pqc-base:${tag}"
           done
 
-      - name: Build sealed image
-        run: |
-          podman build \
-            --cap-add SYS_ADMIN \
-            --secret id=secureboot_key,src=sealed/keys/db.key \
-            --secret id=secureboot_cert,src=sealed/keys/db.crt \
-            --build-arg IMAGE_TYPE=${{ matrix.image_type }} \
-            --build-arg BASE_REGISTRY=localhost \
-            -t ${{ matrix.image_type }}-pqc-sealed:latest \
-            -f sealed/Containerfile.sealed sealed/
-
-      - name: Push sealed image to Quay
-        run: |
-          for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
-            podman tag ${{ matrix.image_type }}-pqc-sealed:latest \
-              "$QUAY_REGISTRY/${{ matrix.image_type }}-pqc-sealed:${tag}"
-            podman push "$QUAY_REGISTRY/${{ matrix.image_type }}-pqc-sealed:${tag}"
-          done
-
-      - name: Push sealed image to GHCR
-        continue-on-error: true
-        run: |
-          for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
-            podman tag ${{ matrix.image_type }}-pqc-sealed:latest \
-              "$GHCR_REGISTRY/${{ matrix.image_type }}-pqc-sealed:${tag}"
-            podman push "$GHCR_REGISTRY/${{ matrix.image_type }}-pqc-sealed:${tag}"
-          done
-
       - name: Install cosign
         uses: sigstore/cosign-installer@v3
 
-      - name: Sign Quay images
-        run: |
-          cosign sign --yes "$QUAY_REGISTRY/${{ matrix.image_type }}-pqc-base:latest"
-          cosign sign --yes "$QUAY_REGISTRY/${{ matrix.image_type }}-pqc-sealed:latest"
+      - name: Sign Quay image
+        run: cosign sign --yes "$QUAY_REGISTRY/${{ matrix.image_type }}-pqc-base:latest"
 
   build-and-push-egress:
     runs-on: ubuntu-latest
