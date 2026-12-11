@@ -8,7 +8,11 @@ ARG EXTRA_PACKAGES=stunnel
 ARG SERVICE_NAME=${IMAGE_TYPE}
 
 COPY config/rhel10-internal.repo /tmp/rhel10-internal.repo
-RUN if ! dnf repolist 2>/dev/null | grep -q .; then \
+# dnf repolist always prints SOMETHING (subscription warnings/headers) even
+# with zero enabled repos, so `repolist | grep -q .` never detects the
+# no-repos case (idm-ci build #17712 died at this step). Detect via the
+# presence of any repo definition file instead.
+RUN if ! ls /etc/yum.repos.d/*.repo >/dev/null 2>&1; then \
         cp /tmp/rhel10-internal.repo /etc/yum.repos.d/rhel10-internal.repo; \
     fi && \
     dnf install -y $EXTRA_PACKAGES certmonger ipa-client \
