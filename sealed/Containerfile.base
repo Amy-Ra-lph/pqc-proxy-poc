@@ -1,0 +1,25 @@
+# PQC Proxy/Bastion — unsealed golden base image
+# Build with: --build-arg IMAGE_TYPE=stunnel --build-arg EXTRA_PACKAGES=stunnel
+# Image types: stunnel, nginx, haproxy, ssh
+FROM registry.redhat.io/rhel10/rhel-bootc:10.3
+ARG IMAGE_TYPE=stunnel
+ARG EXTRA_PACKAGES=stunnel
+ARG SERVICE_NAME=${IMAGE_TYPE}
+
+RUN dnf install -y $EXTRA_PACKAGES certmonger ipa-client \
+    policycoreutils-python-utils openssl && dnf clean all
+
+RUN mkdir -p /etc/pqc-sealed
+COPY config/image-type.env.tmpl /etc/pqc-sealed/image-type.env
+RUN sed -i "s/__IMAGE_TYPE__/${IMAGE_TYPE}/" /etc/pqc-sealed/image-type.env
+
+COPY config/${IMAGE_TYPE}/ /etc/${IMAGE_TYPE}/
+COPY config/00-ext4-default.toml /usr/lib/bootc/install/00-ext4-default.toml
+COPY scripts/provision-certs.sh /usr/local/bin/provision-certs.sh
+RUN chmod 755 /usr/local/bin/provision-certs.sh
+
+RUN mkdir -p /var/lib/certs/${IMAGE_TYPE}
+RUN update-crypto-policies --set DEFAULT:PQ 2>/dev/null || true
+RUN systemctl enable ${SERVICE_NAME}
+
+RUN bootc container lint --fatal-warnings
