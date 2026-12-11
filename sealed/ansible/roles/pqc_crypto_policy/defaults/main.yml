@@ -1,2 +1,3 @@
-pqc_crypto_policy: "DEFAULT:PQ"
+pqc_crypto_policy: "DEFAULT:PQ-ONLY"
 pqc_crypto_policy_fips_hybrid: false
+pqc_deploy_subpolicies: true
