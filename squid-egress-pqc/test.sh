@@ -3,7 +3,7 @@
 # Tests: explicit proxy mode, TLS interception, PQC outbound negotiation
 set -uo pipefail
 
-PROXY_PORT=13128
+PROXY_PORT=3128
 IMAGE="${IMAGE:-localhost/squid-egress-pqc:latest}"
 CONTAINER="pqc-test-squid-egress"
 CERTS_DIR="/tmp/pqc-egress-test-$$"
@@ -58,11 +58,23 @@ podman run -d --name pqc-test-upstream --network=host \
     -groups X25519MLKEM768:X25519 -www -quiet 2>/dev/null
 sleep 2
 
+# --- Build a custom CA bundle that includes the test upstream cert ---
+cat /etc/pki/tls/certs/ca-bundle.crt "$CERTS_DIR/upstream-cert.pem" \
+    > "$CERTS_DIR/test-ca-bundle.pem" 2>/dev/null || \
+    cp "$CERTS_DIR/upstream-cert.pem" "$CERTS_DIR/test-ca-bundle.pem"
+
 # --- Start squid egress proxy ---
 podman run -d --name "$CONTAINER" --network=host \
-    -p "${PROXY_PORT}:3128" \
+    -v "$CERTS_DIR/test-ca-bundle.pem:/etc/pki/tls/certs/ca-bundle.crt:ro,Z" \
     "$IMAGE" 2>/dev/null
 sleep 3
+
+# Verify squid started
+if ! podman exec "$CONTAINER" squid -k check 2>/dev/null; then
+    echo "ERROR: squid failed to start"
+    podman logs "$CONTAINER" 2>&1 | tail -10
+    exit 1
+fi
 
 # ============================================================
 echo "--- Test 1: Explicit proxy mode (HTTP_PROXY) ---"
