@@ -98,13 +98,15 @@ chmod 600 /root/http-app.keytab
 ensure_cert_dir "$(dirname "$HTTP_PROXY_CERT")"
 ensure_cert_dir "$(dirname "$HTTP_PROXY_KEY")"
 # The IdM host's certmonger requests this cert, so the IdM host needs write
-# ('manager') rights on the proxy service entry — otherwise IPA rejects the
+# ('managedby') rights on the proxy service entry — otherwise IPA rejects the
 # request with 2100 "Insufficient 'write' privilege to the 'userCertificate'
-# attribute" (build #17708). Only the service's own host (proxy) is a manager
-# by default. Command name varies by IPA version (managedby -> manager).
-ipa service-add-manager "$PROXY_SPN" --hosts="$IDM_HOST" >/dev/null 2>&1 \
-    || ipa service-add-managedby "$PROXY_SPN" --hosts="$IDM_HOST" >/dev/null 2>&1 \
-    || log "WARN: could not add ${IDM_HOST} as manager of ${PROXY_SPN} — cert request may be rejected"
+# attribute" (build #17708). Only the service's own host (proxy) is managedby
+# by default. The command is service-add-host (there is no
+# service-add-manager/managedby command — verified against ipaserver source).
+ipa service-add-host "$PROXY_SPN" --hosts="$IDM_HOST" >/dev/null 2>&1 \
+    && log "${IDM_HOST} granted managedby on ${PROXY_SPN}" \
+    || { ipa service-add-host "$PROXY_SPN" --hosts="$IDM_HOST" 2>&1 | sed 's/^/  /';
+         log "WARN: could not grant managedby — cert request may be rejected"; }
 if [[ -f "$HTTP_PROXY_CERT" ]] && ipa-getcert list -f "$HTTP_PROXY_CERT" 2>/dev/null | grep -q "status: MONITORING"; then
     log "proxy TLS cert already monitored"
 else
