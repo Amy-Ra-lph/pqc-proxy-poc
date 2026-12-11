@@ -2,7 +2,7 @@
 # Apache PQC reverse proxy with S4U2Proxy (Pattern 2).
 # Runs on: pqc-proxy (RHEL 10.2). Idempotent — safe to re-run.
 # Consumes (pre-staged on this host by the runner, or scp'd from the idm
-# host): /root/http-proxy.keytab, /root/http-proxy.pem, /root/http-proxy-key.pem
+# host): /root/http-proxy.keytab, $HTTP_PROXY_CERT, $HTTP_PROXY_KEY
 #   (staged by setup-delegation-rules.sh on the IdM host)
 set -euo pipefail
 
@@ -31,22 +31,30 @@ rpm -q policycoreutils-python-utils >/dev/null 2>&1 || dnf install -y policycore
 # Prereq for tier 3: setup-delegation-rules.sh already created the
 # HTTP/${PROXY_HOST} service principal on the IdM host.
 have_staged() {
-    [[ -s /root/http-proxy.keytab && -s /root/http-proxy.pem && -s /root/http-proxy-key.pem ]]
+    [[ -s /root/http-proxy.keytab && -s "$HTTP_PROXY_CERT" && -s "$HTTP_PROXY_KEY" ]]
 }
 
 if ! have_staged; then
     log "staged files absent — trying scp from ${IDM_HOST}"
-    for f in http-proxy.keytab http-proxy.pem http-proxy-key.pem; do
-        [[ -s "/root/$f" ]] && continue
+    # keytab: /root/ on both hosts; cert/key: pki/tls paths (certmonger-safe)
+    declare -A _scp_map=(
+        [/root/http-proxy.keytab]=/root/http-proxy.keytab
+        ["$HTTP_PROXY_CERT"]="$HTTP_PROXY_CERT"
+        ["$HTTP_PROXY_KEY"]="$HTTP_PROXY_KEY"
+    )
+    for local_path in "${!_scp_map[@]}"; do
+        [[ -s "$local_path" ]] && continue
+        remote_path="${_scp_map[$local_path]}"
         if command -v scp >/dev/null 2>&1; then
             scp -q -i "$SSH_KEY" \
                 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-                "root@${IDM_HOST}:/root/$f" "/root/$f" \
-                || log "scp of ${f} failed (will try local generation)"
+                "root@${IDM_HOST}:${remote_path}" "$local_path" \
+                || log "scp of ${remote_path} failed (will try local generation)"
         else
-            log "no scp available for ${f} (will try local generation)"
+            log "no scp available for ${local_path} (will try local generation)"
         fi
     done
+    unset _scp_map
 fi
 
 if ! have_staged; then
@@ -63,19 +71,21 @@ if ! have_staged; then
        ! systemctl is-active --quiet certmonger; then
         systemctl enable --now certmonger 2>/dev/null || true
     fi
-    if [[ -f /root/http-proxy.pem ]] && ipa-getcert list -f /root/http-proxy.pem 2>/dev/null | grep -q "status: MONITORING"; then
+    ensure_cert_dir "$(dirname "$HTTP_PROXY_CERT")"
+    ensure_cert_dir "$(dirname "$HTTP_PROXY_KEY")"
+    if [[ -f "$HTTP_PROXY_CERT" ]] && ipa-getcert list -f "$HTTP_PROXY_CERT" 2>/dev/null | grep -q "status: MONITORING"; then
         log "proxy TLS cert already monitored"
     else
         ipa-getcert request \
-            -f /root/http-proxy.pem \
-            -k /root/http-proxy-key.pem \
+            -f "$HTTP_PROXY_CERT" \
+            -k "$HTTP_PROXY_KEY" \
             -K "HTTP/${PROXY_HOST}" \
             -N "CN=${PROXY_HOST}" \
             -D "$PROXY_HOST"
-        timeout 120 ipa-getcert list -w -f /root/http-proxy.pem \
+        timeout 120 ipa-getcert list -w -f "$HTTP_PROXY_CERT" \
             || die "certmonger did not issue proxy cert within 120s"
     fi
-    chmod 600 /root/http-proxy-key.pem
+    chmod 600 "$HTTP_PROXY_KEY"
     kdestroy || true
 fi
 have_staged || die "keytab/cert acquisition failed through all tiers"
@@ -87,8 +97,8 @@ install -d -m 750 -o root -g apache /etc/httpd/keytab
 install -m 640 -o root -g apache /root/http-proxy.keytab /etc/httpd/keytab/proxy.keytab
 
 install -d -m 755 /etc/pki/tls/certs /etc/pki/tls/private
-install -m 644 /root/http-proxy.pem /etc/pki/tls/certs/proxy.pem
-install -m 600 /root/http-proxy-key.pem /etc/pki/tls/private/proxy.key
+install -m 644 "$HTTP_PROXY_CERT" /etc/pki/tls/certs/proxy.pem
+install -m 600 "$HTTP_PROXY_KEY" /etc/pki/tls/private/proxy.key
 
 # --- S4U2Proxy runtime prerequisites (Review Focus 3) ----------------------
 # /run/httpd/ccaches is on tmpfs: recreate at boot via tmpfiles, and label it

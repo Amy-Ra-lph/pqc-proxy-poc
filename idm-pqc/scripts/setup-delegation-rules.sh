@@ -3,10 +3,10 @@
 # Runs on: idm-server. Idempotent — safe to re-run.
 # Spec: IDM-PQC-PATTERNS.md §3 "IdM Configuration", ENMAAS-HANDOFF.md Test 3.
 # Stages for downstream scripts (scp'd by their setup scripts):
-#   /root/http-proxy.keytab  — keytab for HTTP/proxy (setup-httpd-proxy.sh)
-#   /root/http-proxy.pem     — IdM-CA cert for HTTPS on the proxy (same)
-#   /root/http-proxy-key.pem — matching private key
-#   /root/http-app.keytab    — keytab for HTTP/app (setup-backend-app.sh)
+#   /root/http-proxy.keytab        — keytab for HTTP/proxy (setup-httpd-proxy.sh)
+#   $HTTP_PROXY_CERT (pki/tls)     — IdM-CA cert for HTTPS on the proxy (same)
+#   $HTTP_PROXY_KEY  (pki/tls)     — matching private key
+#   /root/http-app.keytab          — keytab for HTTP/app (setup-backend-app.sh)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -92,17 +92,19 @@ fi
 chmod 600 /root/http-app.keytab
 
 # --- HTTPS certificate for the proxy (IdM CA, service cert) ----------------
-if [[ -f /root/http-proxy.pem ]] && ipa-getcert list -f /root/http-proxy.pem 2>/dev/null | grep -q "status: MONITORING"; then
+ensure_cert_dir "$(dirname "$HTTP_PROXY_CERT")"
+ensure_cert_dir "$(dirname "$HTTP_PROXY_KEY")"
+if [[ -f "$HTTP_PROXY_CERT" ]] && ipa-getcert list -f "$HTTP_PROXY_CERT" 2>/dev/null | grep -q "status: MONITORING"; then
     log "proxy TLS cert already monitored"
 else
     ipa-getcert request \
-        -f /root/http-proxy.pem \
-        -k /root/http-proxy-key.pem \
+        -f "$HTTP_PROXY_CERT" \
+        -k "$HTTP_PROXY_KEY" \
         -K "$PROXY_SPN" \
         -N "CN=${PROXY_HOST}" \
         -D "$PROXY_HOST"
-    ipa-getcert list -w -f /root/http-proxy.pem
-    chmod 600 /root/http-proxy-key.pem
+    ipa-getcert list -w -f "$HTTP_PROXY_CERT"
+    chmod 600 "$HTTP_PROXY_KEY"
 fi
 
 # --- Explicit verification (no silent success) -----------------------------
@@ -112,7 +114,7 @@ ipa servicedelegationrule-show "$RULE" \
 ipa servicedelegationtarget-show "$TARGET" \
     | grep -q "Member principals:" \
     || die "delegation target ${TARGET} has no member principal"
-for f in /root/http-proxy.keytab /root/http-app.keytab /root/http-proxy.pem; do
+for f in /root/http-proxy.keytab /root/http-app.keytab "$HTTP_PROXY_CERT"; do
     [[ -s "$f" ]] || die "expected staged file ${f} is missing/empty"
 done
 

@@ -87,7 +87,8 @@ fi
 ipa group-add-member pqc-test-users --users="$TEST_USER" >/dev/null 2>&1 || true
 
 # --- stunnel server certificate (consumed by setup-stunnel-server.sh) ------
-mkdir -p /etc/stunnel/certs /etc/stunnel/private
+ensure_cert_dir /etc/stunnel/certs
+ensure_cert_dir /etc/stunnel/private
 if [[ -f /etc/stunnel/certs/idm.pem ]] && ipa-getcert list -f /etc/stunnel/certs/idm.pem 2>/dev/null | grep -q "status: MONITORING"; then
     log "stunnel cert already monitored by certmonger"
 else

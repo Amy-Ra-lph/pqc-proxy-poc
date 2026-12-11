@@ -30,6 +30,11 @@ CLIENT_KDC_LOCAL="${CLIENT_KDC_LOCAL:-1088}"   # strict-mode local stunnel accep
 
 PQC_CURVES="${PQC_CURVES:-X25519MLKEM768:X25519:prime256v1}"
 
+# Cert staging — certmonger (certmonger_t) can't write to /root/ (admin_home_t)
+# or fresh /etc/stunnel/* (etc_t). These paths have cert_t by default.
+HTTP_PROXY_CERT="${HTTP_PROXY_CERT:-/etc/pki/tls/certs/http-proxy.pem}"
+HTTP_PROXY_KEY="${HTTP_PROXY_KEY:-/etc/pki/tls/private/http-proxy.key}"
+
 # Test fixtures
 TEST_USER="${TEST_USER:-alice}"
 TEST_USER_PW="${TEST_USER_PW:-Secret123}"
@@ -132,6 +137,20 @@ ensure_etchosts() {
             echo "${ip} ${name} # idm-pqc" >> /etc/hosts
         fi
     done
+}
+
+# ensure_cert_dir <dir> — label dir cert_t so certmonger can write there
+ensure_cert_dir() {
+    local dir="$1"
+    mkdir -p "$dir"
+    if command -v semanage >/dev/null 2>&1; then
+        semanage fcontext -a -t cert_t "${dir}(/.*)?" 2>/dev/null \
+            || semanage fcontext -m -t cert_t "${dir}(/.*)?" 2>/dev/null \
+            || true
+        restorecon -Rv "$dir" 2>/dev/null || true
+    elif command -v chcon >/dev/null 2>&1; then
+        chcon -R -t cert_t "$dir" 2>/dev/null || true
+    fi
 }
 
 # ssh_run <host> <command...> — runner-side helper over lab SSH

@@ -39,7 +39,8 @@ wait_port "$IDM_HOST" "$KDC_PQC_PORT" 30 \
 # logs a loud warning about the spoofing exposure.
 # Prereq for the IPA path: HTTP/${PROXY_HOST} principal exists (created by
 # setup-delegation-rules.sh) and this host is IPA-enrolled with admin creds.
-install -d -m 755 /etc/stunnel/certs /etc/stunnel/private
+ensure_cert_dir /etc/stunnel/certs
+ensure_cert_dir /etc/stunnel/private
 if [[ -f "$CERT" ]]; then
     log "ingress cert already present at ${CERT}"
 elif [[ -n "$PQC_ADMIN_PW" ]] && command -v ipa-getcert >/dev/null 2>&1; then
