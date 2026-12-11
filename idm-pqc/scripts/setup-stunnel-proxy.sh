@@ -58,13 +58,21 @@ elif [[ -n "$PQC_ADMIN_PW" ]] && command -v ipa-getcert >/dev/null 2>&1; then
         -N "CN=${PROXY_HOST}" \
         -D "$PROXY_HOST"
     # RHEL 10.2 certmonger dropped `-w` from `list` — poll for MONITORING
-    for i in $(seq 1 60); do
-        ipa-getcert list -f "$CERT" 2>/dev/null \
-            | grep -q 'status: MONITORING' && break
+    # (90x2s ceiling; dump request state for console-log diagnosis)
+    for i in $(seq 1 90); do
+        _state=$(ipa-getcert list -f "$CERT" 2>/dev/null)
+        grep -q 'status: MONITORING' <<<"$_state" && break
+        if (( i % 15 == 0 )); then
+            log "cert wait ${i}x2s, request state:"
+            sed -n '1,12p' <<<"$_state" | sed 's/^/    /'
+        fi
         sleep 2
     done
-    ipa-getcert list -f "$CERT" 2>/dev/null | grep -q 'status: MONITORING' \
-        || die "certmonger did not issue ingress cert within 120s"
+    if ! ipa-getcert list -f "$CERT" 2>/dev/null | grep -q 'status: MONITORING'; then
+        log "FINAL certmonger request state (verbose):"
+        ipa-getcert list -v -f "$CERT" 2>&1 | sed 's/^/    /'
+        die "certmonger did not issue ingress cert within 180s"
+    fi
     kdestroy || true
 else
     openssl req -x509 -newkey rsa:2048 -nodes -days 30 \

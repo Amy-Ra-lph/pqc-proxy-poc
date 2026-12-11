@@ -99,15 +99,24 @@ else
         -N "CN=${IDM_HOST}" \
         -D localhost
     # Poll for MONITORING: RHEL 10.2 certmonger dropped `-w` from `list`,
-    # so wait via a bounded loop instead (60x2s ~= the old 120s timeout)
-    for i in $(seq 1 60); do
-        ipa-getcert list -f /etc/stunnel/certs/idm.pem 2>/dev/null \
-            | grep -q 'status: MONITORING' && break
+    # so wait via a bounded loop instead (90x2s = 180s ceiling; build #17683
+    # showed 120s can be short — dump request state so failures in the
+    # ephemeral CI VM are diagnosable from the console log alone)
+    for i in $(seq 1 90); do
+        _state=$(ipa-getcert list -f /etc/stunnel/certs/idm.pem 2>/dev/null)
+        grep -q 'status: MONITORING' <<<"$_state" && break
+        if (( i % 15 == 0 )); then
+            log "cert wait ${i}x2s, request state:"
+            sed -n '1,12p' <<<"$_state" | sed 's/^/    /'
+        fi
         sleep 2
     done
-    ipa-getcert list -f /etc/stunnel/certs/idm.pem 2>/dev/null \
-        | grep -q 'status: MONITORING' \
-        || die "certmonger did not issue stunnel cert within 120s (ipa-getcert list for detail)"
+    if ! ipa-getcert list -f /etc/stunnel/certs/idm.pem 2>/dev/null \
+            | grep -q 'status: MONITORING'; then
+        log "FINAL certmonger request state (verbose):"
+        ipa-getcert list -v -f /etc/stunnel/certs/idm.pem 2>&1 | sed 's/^/    /'
+        die "certmonger did not issue stunnel cert within 180s"
+    fi
 fi
 chmod 640 /etc/stunnel/private/idm.key
 
