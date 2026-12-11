@@ -1476,23 +1476,40 @@ nft add rule inet nat prerouting \
     </div>
   </div>
 
-  <h3>Tier 1 vs. Tier 2 Deployment</h3>
-  <div class="cols">
-    <div>
-      <div class="deploy-option" style="border-color:rgba(0,149,150,0.4)">
-        <h4 style="color:var(--rh-teal)">Tier 1 &mdash; Universal Sealed</h4>
-        <div class="best-for">Best for: standard deployments, quick start</div>
-        <p>Pre-built images signed with PoC Secure Boot keys. Customer pulls from GHCR, enrolls in IdM on first boot, certs provisioned automatically via certmonger.</p>
-      </div>
+  <h3>Deployment Tiers</h3>
+  <p>Not every deployment needs sealing. The base image delivers PQC proxy functionality without Secure Boot keys. Sealing adds tamper protection but requires a multi-stage build. Start with Tier 0 and progress when needed.</p>
+
+  <div class="deploy-options">
+    <div class="deploy-option" style="border-color:rgba(135,187,98,0.4)">
+      <h4 style="color:var(--rh-green-light)">Tier 0 &mdash; Base Image</h4>
+      <div class="best-for">Quick start &mdash; no signing keys needed</div>
+      <p>Pre-configured PQC proxy as a bootc image. <code>podman run</code> or <code>bootc install</code>. No Secure Boot, no UKI, no sealing ceremony.</p>
+      <table style="margin-top:0.75rem;font-size:0.85rem">
+        <tr><td style="color:var(--rh-green-light)">You get</td><td>PQC TLS termination, crypto-policy enforcement, runtime filesystem immutability (/ except /var and /etc), corruption detection, one composefs hash names the OS contents</td></tr>
+        <tr><td style="color:var(--rh-red)">You lose</td><td>Offline attack resistance (root compromise can survive reboot), no Secure Boot chain of trust, no kernel lockdown</td></tr>
+      </table>
     </div>
-    <div>
-      <div class="deploy-option" style="border-color:rgba(163,95,222,0.4)">
-        <h4 style="color:var(--rh-purple)">Tier 2 &mdash; Customer-Sealed</h4>
-        <div class="best-for">Best for: regulated environments, CNSA 2.0</div>
-        <p>Customer layers their own CA onto the base image, re-seals with their own Secure Boot keys via Containerfile.production. Full chain of trust under customer control.</p>
-      </div>
+    <div class="deploy-option" style="border-color:rgba(0,149,150,0.4)">
+      <h4 style="color:var(--rh-teal)">Tier 1 &mdash; Sealed (PoC Keys)</h4>
+      <div class="best-for">Full tamper protection &mdash; PoC Secure Boot keys</div>
+      <p>Base image + UKI + composefs + fs-verity + Secure Boot signing. Multi-stage build required. Pre-built images available from GHCR.</p>
+      <table style="margin-top:0.75rem;font-size:0.85rem">
+        <tr><td style="color:var(--rh-green-light)">Adds</td><td>Secure Boot chain, kernel lockdown mode, offline attack resistance, UKI integrity verification at every boot</td></tr>
+        <tr><td style="color:var(--rh-orange)">Note</td><td>OOT kernel drivers blocked by kernel lockdown (Secure Boot must be enabled). Doc support targeted for RHEL 10.4 [BIFROST-1538]</td></tr>
+      </table>
+    </div>
+    <div class="deploy-option" style="border-color:rgba(163,95,222,0.4)">
+      <h4 style="color:var(--rh-purple)">Tier 2 &mdash; Customer-Sealed</h4>
+      <div class="best-for">Regulated environments &mdash; customer owns all keys</div>
+      <p>Customer layers their own CA, re-seals with their own Secure Boot keys via Containerfile.production. Full chain of trust under customer control.</p>
+      <table style="margin-top:0.75rem;font-size:0.85rem">
+        <tr><td style="color:var(--rh-green-light)">Adds</td><td>Customer-owned Secure Boot keys, org CA baked in, private registry, full chain of trust</td></tr>
+        <tr><td style="color:var(--rh-teal)">Path</td><td>Model Containerfile accepts site details as build args/secrets &mdash; no downloadable appliance needed</td></tr>
+      </table>
     </div>
   </div>
+
+  <p style="margin-top:1rem"><strong>Recommended approach:</strong> Downloadable base image (Tier 0) with preconfigured proxy. Direct users to sealing documentation for Tier 1/2. Blog the end-to-end model. A model Containerfile that accepts site details as build args or secrets may have more practical value than a pre-built sealed appliance, since sealing requires the customer's own Secure Boot private keys.</p>
 
   <h3>First-Boot Cert Provisioning</h3>
   <div class="flow">
@@ -1607,13 +1624,13 @@ nft add rule inet nat prerouting \
 <!-- ═══════════════════ PROOF ═══════════════════ -->
 <section id="proof">
   <h2>Cryptographic Proof</h2>
-  <p>Automated evidence capture on sealed bootc images. 10 tests confirm PQC negotiation succeeds and classical-only connections are rejected in PQC-only mode.</p>
+  <p>Automated evidence capture on sealed bootc images. 15 tests confirm PQC negotiation succeeds, classical-only connections are rejected in PQC-only mode, and egress re-encryption works through the intercepting proxy.</p>
 
   <div class="proof-env">
     <div class="env-item"><strong>OS:</strong> RHEL 10.3 Beta</div>
     <div class="env-item"><strong>OpenSSL:</strong> 3.5.10</div>
     <div class="env-item"><strong>Kernel:</strong> 6.12.0</div>
-    <div class="env-item"><strong>Images:</strong> 4 sealed bootc (stunnel, nginx, haproxy, SSH)</div>
+    <div class="env-item"><strong>Images:</strong> 4 sealed bootc + 1 egress proxy (squid ssl-bump)</div>
   </div>
 
   <h3>Test Results</h3>
@@ -1816,6 +1833,91 @@ Client demands curve25519-sha256 &rarr; no match &rarr; rejected.</span>
       <div class="att-type">SSH</div>
       <div class="att-detail">108 MB signed UKI<br><code>/vmlinuz.efi</code></div>
       <div class="att-check">14/14 lint &#10003;</div>
+    </div>
+  </div>
+
+  <h3>Egress Re-Encryption Proof</h3>
+  <p>Evidence that the squid ssl-bump proxy intercepts outbound TLS from legacy systems and re-encrypts with PQC. The client sees the proxy's CA &mdash; not the upstream's &mdash; confirming TLS interception and re-encryption.</p>
+
+  <table>
+    <tr>
+      <th>#</th>
+      <th>Test</th>
+      <th>Expected</th>
+      <th>Observed</th>
+    </tr>
+    <tr>
+      <td>11</td>
+      <td>Explicit proxy connect</td>
+      <td style="color:var(--rh-green-light)">SUCCESS</td>
+      <td><code>HTTP/1.1 200 Connection established</code></td>
+    </tr>
+    <tr>
+      <td>12</td>
+      <td>CA interception (issuer swap)</td>
+      <td style="color:var(--rh-green-light)">INTERCEPTED</td>
+      <td><code>issuer: CN=PQC Egress Proxy CA</code> (not upstream)</td>
+    </tr>
+    <tr>
+      <td>13</td>
+      <td>PQC group negotiated outbound</td>
+      <td style="color:var(--rh-green-light)">PQC</td>
+      <td><code>Negotiated TLS1.3 group: X25519MLKEM768</code></td>
+    </tr>
+    <tr>
+      <td>14</td>
+      <td>Legacy client via proxy</td>
+      <td style="color:var(--rh-green-light)">SUCCESS</td>
+      <td>Classical client &rarr; proxy CA &rarr; PQC outbound &rarr; upstream</td>
+    </tr>
+    <tr>
+      <td>15</td>
+      <td>mTLS limitation documented</td>
+      <td style="color:var(--rh-green-light)">PASS</td>
+      <td>Config documents mTLS exclusion</td>
+    </tr>
+  </table>
+
+  <div class="evidence-grid">
+    <div class="evidence-block">
+      <span class="ev-label">Client-to-Proxy: TLS interception proof</span>
+<span class="ev-comment">$ openssl s_client -proxy localhost:3128 -connect upstream:443 -brief</span>
+<span class="ev-pass">CONNECTION ESTABLISHED</span>
+<span class="ev-key">Protocol version:</span> TLSv1.3
+<span class="ev-key">Ciphersuite:</span> TLS_AES_256_GCM_SHA384
+<span class="ev-key">Negotiated TLS1.3 group:</span> <span class="ev-pass">X25519MLKEM768</span>
+<span class="ev-key">Peer certificate:</span> CN=upstream.test
+<span class="ev-key">issuer:</span> <span class="ev-pass">CN=PQC Egress Proxy CA, O=PQC Proxy PoC</span>
+
+<span class="ev-comment">Client sees proxy-issued cert (not upstream's self-signed).
+PQC key exchange negotiated on the client&rarr;proxy leg.</span>
+    </div>
+    <div class="evidence-block">
+      <span class="ev-label">CA chain comparison: interception confirmed</span>
+<span class="ev-comment"># Through proxy &mdash; proxy CA signs dynamic cert</span>
+<span class="ev-key">issuer=</span><span class="ev-pass">CN=PQC Egress Proxy CA, O=PQC Proxy PoC</span>
+
+<span class="ev-comment"># Direct connection &mdash; upstream's own cert</span>
+<span class="ev-key">issuer=</span>CN=upstream.test <span class="ev-comment">(self-signed)</span>
+
+<span class="ev-comment">Different issuers confirm the proxy intercepted TLS,
+generated a new cert signed by its CA, and re-encrypted
+the outbound connection with PQC TLS 1.3.</span>
+    </div>
+  </div>
+
+  <div class="evidence-grid">
+    <div class="evidence-block" style="grid-column: span 2">
+      <span class="ev-label">End-to-end re-encryption flow</span>
+<span class="ev-comment">Legacy RHEL 6/7/8                     squid ssl-bump proxy                    External Service</span>
+<span class="ev-comment">─────────────────                     ──────────────────                      ────────────────</span>
+<span class="ev-key">curl --proxy http://proxy:3128</span>  &rarr;   <span class="ev-comment">CONNECT tunnel established</span>         &rarr;   <span class="ev-comment">upstream:443</span>
+<span class="ev-comment">Client TLS handshake</span>            &rarr;   <span class="ev-pass">Proxy presents dynamic cert</span>       &rarr;   <span class="ev-comment">(separate session)</span>
+<span class="ev-comment">  signed by Proxy CA</span>                 <span class="ev-pass">signed by PQC Egress Proxy CA</span>
+                                      <span class="ev-key">Outbound TLS 1.3 handshake</span>       &rarr;   <span class="ev-pass">X25519MLKEM768</span>
+<span class="ev-comment">Legacy sees: valid TLS</span>               <span class="ev-comment">Two independent TLS sessions</span>          <span class="ev-comment">Upstream sees: normal TLS client</span>
+<span class="ev-comment">  (proxy CA trusted)</span>                 <span class="ev-comment">  Inner: client &harr; proxy</span>
+                                      <span class="ev-comment">  Outer: proxy &harr; upstream (PQC)</span>
     </div>
   </div>
 </section>
