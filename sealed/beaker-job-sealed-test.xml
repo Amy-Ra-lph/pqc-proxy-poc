@@ -1,0 +1,41 @@
+<job>
+  <whiteboard>PQC Sealed bootc image build + UKI test - afarley 2026-12-11</whiteboard>
+  <recipeSet>
+    <recipe whiteboard="sealed-pqc-builder" ks_meta="method=nfs">
+      <autopick random="true"/>
+      <watchdog panic="ignore"/>
+
+      <distroRequires>
+        <and>
+          <distro_name op="like" value="RHEL-10.3%"/>
+          <distro_arch op="=" value="x86_64"/>
+        </and>
+      </distroRequires>
+
+      <hostRequires>
+        <and>
+          <arch op="=" value="x86_64"/>
+          <memory op=">=" value="8192"/>
+          <disk>
+            <disk_size op=">=" value="40" units="GB"/>
+          </disk>
+          <key_value key="NETBOOT_METHOD" op="=" value="grub2"/>
+        </and>
+      </hostRequires>
+
+      <repos/>
+      <partitions/>
+
+      <task name="/distribution/install" role="STANDALONE">
+        <params/>
+      </task>
+
+      <task name="/distribution/reservesys" role="STANDALONE">
+        <params>
+          <param name="RESERVETIME" value="86400"/>
+        </params>
+      </task>
+
+    </recipe>
+  </recipeSet>
+</job>
