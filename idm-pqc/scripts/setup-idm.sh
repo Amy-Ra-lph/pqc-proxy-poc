@@ -97,7 +97,7 @@ else
         -k /etc/stunnel/private/idm.key \
         -K "ldap/${IDM_HOST}" \
         -N "CN=${IDM_HOST}" \
-        -D localhost
+        -D "$IDM_HOST"
     # Poll for MONITORING: RHEL 10.2 certmonger dropped `-w` from `list`,
     # so wait via a bounded loop instead (90x2s = 180s ceiling; build #17683
     # showed 120s can be short — dump request state so failures in the
