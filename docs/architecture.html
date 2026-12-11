@@ -468,6 +468,7 @@ footer {
   <a href="#overview">Overview</a>
   <a href="#architecture">Architecture</a>
   <a href="#network">Network</a>
+  <a href="#compatibility">Compatibility</a>
   <a href="#userflow">User Flows</a>
   <a href="#enforcement">Enforcement</a>
   <a href="#nginx">nginx</a>
@@ -625,6 +626,40 @@ footer {
   }
 }
   </div>
+</section>
+
+<!-- ═══════════════════ COMPATIBILITY ═══════════════════ -->
+<section id="compatibility">
+  <h2>Backend Compatibility</h2>
+  <p>The proxy decouples external crypto from the backend &mdash; the legacy system never sees PQC. No agent, no upgrade, no recompilation required on the backend.</p>
+
+  <h3>TLS Proxies (nginx, stunnel, HAProxy)</h3>
+  <p>Backend receives plain HTTP or classical TLS. Any system with a listening TCP port works.</p>
+  <table>
+    <tr><th>Backend OS</th><th>Version</th><th>Year</th><th>Web Server</th><th>Works?</th><th>Notes</th></tr>
+    <tr><td>RHEL 4</td><td>Apache 2.0</td><td>2005</td><td>httpd</td><td style="color:var(--rh-green-light)">Yes</td><td>Plain HTTP forwarding</td></tr>
+    <tr><td>RHEL 5</td><td>Apache 2.2</td><td>2007</td><td>httpd</td><td style="color:var(--rh-green-light)">Yes</td><td>Plain HTTP forwarding</td></tr>
+    <tr><td>RHEL 6</td><td>Apache 2.2</td><td>2010</td><td>httpd / nginx</td><td style="color:var(--rh-green-light)">Yes</td><td>Plain HTTP forwarding</td></tr>
+    <tr><td>RHEL 7</td><td>Apache 2.4</td><td>2014</td><td>httpd / nginx</td><td style="color:var(--rh-green-light)">Yes</td><td>Plain HTTP forwarding</td></tr>
+    <tr><td>RHEL 8</td><td>Apache 2.4</td><td>2019</td><td>httpd / nginx</td><td style="color:var(--rh-green-light)">Yes</td><td>Plain HTTP or classical TLS</td></tr>
+    <tr><td>RHEL 9</td><td>Apache 2.4</td><td>2022</td><td>httpd / nginx</td><td style="color:var(--rh-green-light)">Yes</td><td>Plain HTTP or classical TLS</td></tr>
+    <tr><td>Windows Server</td><td>2003+</td><td>2003</td><td>IIS 6+</td><td style="color:var(--rh-green-light)">Yes</td><td>Plain HTTP forwarding</td></tr>
+    <tr><td>AIX / Solaris</td><td>Any</td><td>&mdash;</td><td>Any httpd</td><td style="color:var(--rh-green-light)">Yes</td><td>Any TCP listener</td></tr>
+  </table>
+
+  <h3>SSH Bastion</h3>
+  <p>Bastion opens a separate classical SSH session to the backend. Backend needs SSHv2 with at least one KEX algorithm the bastion client supports.</p>
+  <table>
+    <tr><th>Backend OS</th><th>OpenSSH</th><th>Year</th><th>Default KEX</th><th>Works?</th><th>Bastion Config Needed</th></tr>
+    <tr><td>RHEL 4</td><td>3.9</td><td>2005</td><td>diffie-hellman-group1-sha1</td><td style="color:var(--rh-green-light)">Yes</td><td><code>KexAlgorithms +diffie-hellman-group1-sha1</code></td></tr>
+    <tr><td>RHEL 5</td><td>4.3</td><td>2007</td><td>diffie-hellman-group14-sha1</td><td style="color:var(--rh-green-light)">Yes</td><td><code>KexAlgorithms +diffie-hellman-group14-sha1</code></td></tr>
+    <tr><td>RHEL 6</td><td>5.3</td><td>2010</td><td>diffie-hellman-group14-sha1</td><td style="color:var(--rh-green-light)">Yes</td><td><code>KexAlgorithms +diffie-hellman-group14-sha1</code></td></tr>
+    <tr><td>RHEL 7</td><td>6.6</td><td>2014</td><td>curve25519-sha256</td><td style="color:var(--rh-green-light)">Yes</td><td>None &mdash; native support</td></tr>
+    <tr><td>RHEL 8</td><td>8.0</td><td>2019</td><td>curve25519-sha256</td><td style="color:var(--rh-green-light)">Yes</td><td>None &mdash; native support</td></tr>
+    <tr><td>RHEL 9</td><td>8.7</td><td>2022</td><td>curve25519-sha256</td><td style="color:var(--rh-green-light)">Yes</td><td>None &mdash; native support</td></tr>
+  </table>
+
+  <p style="margin-top:1.5rem"><strong>Key point:</strong> RHEL 4&ndash;6 SSH backends require the bastion to explicitly allow legacy KEX on the <em>outbound</em> (internal) connection. The <em>inbound</em> (client&rarr;bastion) side stays PQC-only. Per-host config in <code>~/.ssh/config</code> on the bastion scopes the legacy KEX to specific backends.</p>
 </section>
 
 <!-- ═══════════════════ USER FLOWS ═══════════════════ -->
