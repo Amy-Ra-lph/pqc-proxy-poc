@@ -12,10 +12,10 @@ RUN if ! ls /etc/yum.repos.d/*.repo >/dev/null 2>&1; then \
     rm -f /etc/yum.repos.d/rhel10-internal.repo /tmp/rhel10-internal.repo && \
     rm -rf /var/cache/dnf /var/lib/dnf/history.sqlite* /var/lib/dnf/repos && \
     rm -rf /var/log/dnf*.log /var/log/hawkey.log /var/log/rhsm && \
-    rm -rf /var/lib/rhsm/productid.js /var/lib/rhsm/repo_server_val && \
+    rm -rf /var/lib/rhsm/productid.js /var/lib/rhsm/repo_server_val /var/lib/rhsm/cache && \
     rm -rf /var/cache/ldconfig/aux-cache && \
     rm -rf /var/roothome/buildinfo && \
-    rm -rf /run/certmonger /run/rhsm /run/selinux-policy /run/unbound /tmp/*
+    rm -rf /run/certmonger /run/rhsm /run/sssd /run/selinux-policy /run/unbound /tmp/*
 
 RUN mkdir -p /etc/pqc-sealed && echo 'IMAGE_TYPE=stunnel' > /etc/pqc-sealed/image-type.env
 
