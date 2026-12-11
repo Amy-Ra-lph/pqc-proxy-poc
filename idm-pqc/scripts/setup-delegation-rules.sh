@@ -66,12 +66,15 @@ ipa servicedelegationrule-add-target "$RULE" \
 ipa service-mod "$PROXY_SPN" --ok-to-auth-as-delegate=true >/dev/null
 log "ok-to-auth-as-delegate set (idempotent)"
 
-# Verify the flag landed — loose match (label text varies by ipa version)
-if ipa service-show "$PROXY_SPN" | grep -qiE "delegate[^:]*: *true|ok_to_auth.*true"; then
+# Verify the flag landed — loose match (label text varies by ipa version).
+# --all: RHEL 10 IPA hides ok_to_auth_as_delegate in the default service-show
+# output (it printed only principal/keytab/managed-by), so the bare check
+# failed even though the mod succeeded with exit 0 (build #17695).
+if ipa service-show "$PROXY_SPN" --all | grep -qiE "delegate[^:]*: *true|ok_to_auth.*true"; then
     log "confirmed: proxy service flagged ok-to-auth-as-delegate"
 else
-    ipa service-show "$PROXY_SPN"
-    die "ok-to-auth-as-delegate not visible in service-show — E2E-04 will fail; inspect output above"
+    ipa service-show "$PROXY_SPN" --all
+    die "ok-to-auth-as-delegate not visible in service-show --all — E2E-04 will fail; inspect output above"
 fi
 
 # --- Keytabs ----------------------------------------------------------------
