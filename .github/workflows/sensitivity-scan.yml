@@ -16,6 +16,10 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+  packages: write
+
 env:
   GHCR_REGISTRY: ghcr.io/amy-ra-lph/pqc-proxy-poc
   QUAY_REGISTRY: quay.io/rhel-security
@@ -167,14 +171,21 @@ jobs:
             -t ${{ matrix.image_type }}-pqc-base:latest \
             -f sealed/Containerfile.${{ matrix.image_type }} sealed/
 
-      - name: Tag and push base image
+      - name: Push base image to Quay
         run: |
-          for registry in "$GHCR_REGISTRY" "$QUAY_REGISTRY"; do
-            for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
-              podman tag ${{ matrix.image_type }}-pqc-base:latest \
-                "${registry}/${{ matrix.image_type }}-pqc-base:${tag}"
-              podman push "${registry}/${{ matrix.image_type }}-pqc-base:${tag}"
-            done
+          for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
+            podman tag ${{ matrix.image_type }}-pqc-base:latest \
+              "$QUAY_REGISTRY/${{ matrix.image_type }}-pqc-base:${tag}"
+            podman push "$QUAY_REGISTRY/${{ matrix.image_type }}-pqc-base:${tag}"
+          done
+
+      - name: Push base image to GHCR
+        continue-on-error: true
+        run: |
+          for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
+            podman tag ${{ matrix.image_type }}-pqc-base:latest \
+              "$GHCR_REGISTRY/${{ matrix.image_type }}-pqc-base:${tag}"
+            podman push "$GHCR_REGISTRY/${{ matrix.image_type }}-pqc-base:${tag}"
           done
 
       - name: Build sealed image
@@ -188,25 +199,30 @@ jobs:
             -t ${{ matrix.image_type }}-pqc-sealed:latest \
             -f sealed/Containerfile.sealed sealed/
 
-      - name: Tag and push sealed image
+      - name: Push sealed image to Quay
         run: |
-          for registry in "$GHCR_REGISTRY" "$QUAY_REGISTRY"; do
-            for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
-              podman tag ${{ matrix.image_type }}-pqc-sealed:latest \
-                "${registry}/${{ matrix.image_type }}-pqc-sealed:${tag}"
-              podman push "${registry}/${{ matrix.image_type }}-pqc-sealed:${tag}"
-            done
+          for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
+            podman tag ${{ matrix.image_type }}-pqc-sealed:latest \
+              "$QUAY_REGISTRY/${{ matrix.image_type }}-pqc-sealed:${tag}"
+            podman push "$QUAY_REGISTRY/${{ matrix.image_type }}-pqc-sealed:${tag}"
+          done
+
+      - name: Push sealed image to GHCR
+        continue-on-error: true
+        run: |
+          for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
+            podman tag ${{ matrix.image_type }}-pqc-sealed:latest \
+              "$GHCR_REGISTRY/${{ matrix.image_type }}-pqc-sealed:${tag}"
+            podman push "$GHCR_REGISTRY/${{ matrix.image_type }}-pqc-sealed:${tag}"
           done
 
       - name: Install cosign
         uses: sigstore/cosign-installer@v3
 
-      - name: Sign images
+      - name: Sign Quay images
         run: |
-          for registry in "$GHCR_REGISTRY" "$QUAY_REGISTRY"; do
-            cosign sign --yes "${registry}/${{ matrix.image_type }}-pqc-base:latest"
-            cosign sign --yes "${registry}/${{ matrix.image_type }}-pqc-sealed:latest"
-          done
+          cosign sign --yes "$QUAY_REGISTRY/${{ matrix.image_type }}-pqc-base:latest"
+          cosign sign --yes "$QUAY_REGISTRY/${{ matrix.image_type }}-pqc-sealed:latest"
 
   build-and-push-egress:
     runs-on: ubuntu-latest
@@ -239,21 +255,25 @@ jobs:
       - name: Build squid egress image
         run: podman build -t squid-egress-pqc:latest squid-egress-pqc/
 
-      - name: Tag and push egress image
+      - name: Push egress image to Quay
         run: |
-          for registry in "$GHCR_REGISTRY" "$QUAY_REGISTRY"; do
-            for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
-              podman tag squid-egress-pqc:latest \
-                "${registry}/squid-egress-pqc:${tag}"
-              podman push "${registry}/squid-egress-pqc:${tag}"
-            done
+          for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
+            podman tag squid-egress-pqc:latest \
+              "$QUAY_REGISTRY/squid-egress-pqc:${tag}"
+            podman push "$QUAY_REGISTRY/squid-egress-pqc:${tag}"
+          done
+
+      - name: Push egress image to GHCR
+        continue-on-error: true
+        run: |
+          for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
+            podman tag squid-egress-pqc:latest \
+              "$GHCR_REGISTRY/squid-egress-pqc:${tag}"
+            podman push "$GHCR_REGISTRY/squid-egress-pqc:${tag}"
           done
 
       - name: Install cosign
         uses: sigstore/cosign-installer@v3
 
-      - name: Sign image
-        run: |
-          for registry in "$GHCR_REGISTRY" "$QUAY_REGISTRY"; do
-            cosign sign --yes "${registry}/squid-egress-pqc:latest"
-          done
+      - name: Sign Quay image
+        run: cosign sign --yes "$QUAY_REGISTRY/squid-egress-pqc:latest"
