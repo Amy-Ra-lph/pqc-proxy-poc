@@ -14,3 +14,4 @@
     --unattended
     --mkhomedir
   when: ipa_check.rc != 0
+  no_log: true

@@ -20,7 +20,7 @@ result "selfsigned haproxy: combined.pem exists" "$([[ -s "$TMPDIR/t2/haproxy/co
 FIRST_MARKER=$(grep -m1 'BEGIN' "$TMPDIR/t2/haproxy/combined.pem")
 result "selfsigned haproxy: cert-before-key" "$([[ "$FIRST_MARKER" == *"CERTIFICATE"* ]] && echo true || echo false)"
 
-# Test 3: selfsigned ssh — creates host keys
+# Test 3: selfsigned ssh — creates host keys (--cert-base override for testability)
 bash "$SCRIPT" --mode selfsigned --type ssh --cert-base "$TMPDIR/t3" --fqdn test.example.com
 result "selfsigned ssh: ed25519 key exists" "$([[ -s "$TMPDIR/t3/ssh-host-keys/ssh_host_ed25519_key" ]] && echo true || echo false)"
 result "selfsigned ssh: rsa key exists" "$([[ -s "$TMPDIR/t3/ssh-host-keys/ssh_host_rsa_key" ]] && echo true || echo false)"

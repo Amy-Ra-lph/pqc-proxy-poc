@@ -19,7 +19,7 @@
   when: not cert_dir.stat.exists
 
 - name: Check service is active
-  ansible.builtin.command: "systemctl is-active {{ pqc_image_type }}"
+  ansible.builtin.command: "systemctl is-active {{ pqc_service_name }}"
   register: service_status
   changed_when: false
   failed_when: service_status.rc != 0

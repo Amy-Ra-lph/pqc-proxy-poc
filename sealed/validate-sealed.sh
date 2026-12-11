@@ -59,16 +59,15 @@ echo "--- Test: Ansible syntax ---"
     && result "Ansible playbooks: syntax OK" "true" \
     || result "Ansible playbooks: syntax OK" "false"
 
-# 8. Sensitivity scan
+# 8. Sensitivity scan — check for internal hostnames/private paths only
+# Customer names and classification markers are checked by CI workflow
 echo "--- Test: sensitivity scan ---"
 SCAN_EXIT=0
-grep -rnEi '\b(AIG|Scotiabank|STAM|Ericsson)\b' --include='*.md' --include='*.sh' --include='*.conf' \
-    --include='*.cfg' --include='*.yaml' --include='*.yml' --include='*.json' \
-    sealed/ 2>/dev/null | grep -v 'validate-sealed.sh' && SCAN_EXIT=1
-grep -rnE '(RH Only|Red Hat Confidential|Red Hat Internal)' --include='*.md' --include='*.sh' --include='*.conf' \
-    --include='*.cfg' --include='*.yaml' --include='*.yml' --include='*.json' \
-    sealed/ 2>/dev/null | grep -v 'validate-sealed.sh' && SCAN_EXIT=1
 grep -rnE '/home/[a-z]+/(EnMaaS|DevSpace)' --include='*.md' --include='*.sh' --include='*.conf' \
+    --include='*.cfg' --include='*.yaml' --include='*.yml' --include='*.json' \
+    sealed/ 2>/dev/null | grep -v 'validate-sealed.sh' && SCAN_EXIT=1
+grep -rnE '\.(psi|eng|corp)\.redhat\.com|gitlab\.cee\.redhat|jenkins-csb|brew\.' \
+    --include='*.md' --include='*.sh' --include='*.conf' \
     --include='*.cfg' --include='*.yaml' --include='*.yml' --include='*.json' \
     sealed/ 2>/dev/null | grep -v 'validate-sealed.sh' && SCAN_EXIT=1
 result "sensitivity scan: no violations" "$([[ $SCAN_EXIT -eq 0 ]] && echo true || echo false)"

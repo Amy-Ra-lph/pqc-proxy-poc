@@ -8,3 +8,4 @@ pqc_idm_realm: ""
 pqc_idm_otp: ""              # one-time password for IPA enrollment
 pqc_cert_validity: 825
 pqc_sealed_tier: 1           # 1 = universal, 2 = production-hardened
+pqc_service_name: "{{ 'sshd' if pqc_image_type == 'ssh' else pqc_image_type }}"

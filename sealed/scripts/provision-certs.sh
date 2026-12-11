@@ -4,6 +4,7 @@ set -euo pipefail
 MODE=""
 IMAGE_TYPE=""
 CERT_BASE="/var/lib/certs"
+CERT_BASE_EXPLICIT=false
 FQDN=""
 VALIDITY=825
 
@@ -27,7 +28,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --mode)      MODE="$2"; shift 2 ;;
         --type)      IMAGE_TYPE="$2"; shift 2 ;;
-        --cert-base) CERT_BASE="$2"; shift 2 ;;
+        --cert-base) CERT_BASE="$2"; CERT_BASE_EXPLICIT=true; shift 2 ;;
         --fqdn)      FQDN="$2"; shift 2 ;;
         --validity)  VALIDITY="$2"; shift 2 ;;
         *)           die "unknown arg: $1" ;;
@@ -52,7 +53,10 @@ ensure_cert_dir() {
 }
 
 provision_ssh() {
-    local key_dir="${CERT_BASE}/ssh-host-keys"
+    local key_dir="/var/lib/ssh-host-keys"
+    if [[ "$CERT_BASE_EXPLICIT" == "true" ]]; then
+        key_dir="${CERT_BASE}/ssh-host-keys"
+    fi
     ensure_cert_dir "$key_dir"
 
     if [[ -f "$key_dir/ssh_host_ed25519_key" ]]; then
