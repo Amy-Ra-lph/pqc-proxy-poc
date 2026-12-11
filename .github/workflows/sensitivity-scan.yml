@@ -1,4 +1,4 @@
-name: Sensitivity scan
+name: Build, scan, and push PQC proxy images
 
 on:
   pull_request:
@@ -12,18 +12,13 @@ on:
       - '**.json'
       - '**.html'
       - '**.py'
+      - '**/Containerfile*'
   push:
     branches: [main]
-    paths:
-      - '**.md'
-      - '**.sh'
-      - '**.conf'
-      - '**.cfg'
-      - '**.yaml'
-      - '**.yml'
-      - '**.json'
-      - '**.html'
-      - '**.py'
+
+env:
+  GHCR_REGISTRY: ghcr.io/${{ github.repository }}
+  QUAY_REGISTRY: quay.io/rhel-security
 
 jobs:
   scan:
@@ -88,6 +83,7 @@ jobs:
           fi
           exit $EXIT
 
+  # --- PR: build check only (no push) ---
   build-sealed-check:
     runs-on: ubuntu-latest
     needs: scan
@@ -126,13 +122,24 @@ jobs:
       - name: Build sealed image
         run: |
           podman build \
+            --cap-add SYS_ADMIN \
             --secret id=secureboot_key,src=sealed/keys/db.key \
             --secret id=secureboot_cert,src=sealed/keys/db.crt \
             --build-arg IMAGE_TYPE=${{ matrix.image_type }} \
             -t ${{ matrix.image_type }}-pqc-sealed:latest \
             -f sealed/Containerfile.sealed sealed/
 
-  build-sealed:
+  build-egress-check:
+    runs-on: ubuntu-latest
+    needs: scan
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build squid egress image
+        run: podman build -t squid-egress-pqc:latest squid-egress-pqc/
+
+  # --- Push to main: build + push to GHCR + Quay ---
+  build-and-push-sealed:
     runs-on: ubuntu-latest
     needs: scan
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -165,34 +172,116 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Log in to Quay.io
+        uses: docker/login-action@v3
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_ROBOT_USERNAME }}
+          password: ${{ secrets.QUAY_ROBOT_TOKEN }}
+
+      - name: Set image tags
+        id: tags
+        run: |
+          SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          echo "sha_tag=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "date_tag=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
       - name: Build base image
         run: |
           podman build \
             --build-arg IMAGE_TYPE=${{ matrix.image_type }} \
             --build-arg EXTRA_PACKAGES="${{ matrix.extra_packages }}" \
             --build-arg SERVICE_NAME=${{ matrix.service_name }} \
-            -t ghcr.io/${{ github.repository }}/${{ matrix.image_type }}-pqc-base:latest \
+            -t ${{ matrix.image_type }}-pqc-base:latest \
             -f sealed/Containerfile.base sealed/
 
-      - name: Push base image
-        run: podman push ghcr.io/${{ github.repository }}/${{ matrix.image_type }}-pqc-base:latest
+      - name: Tag and push base image
+        run: |
+          for registry in "$GHCR_REGISTRY" "$QUAY_REGISTRY"; do
+            for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
+              podman tag ${{ matrix.image_type }}-pqc-base:latest \
+                "${registry}/${{ matrix.image_type }}-pqc-base:${tag}"
+              podman push "${registry}/${{ matrix.image_type }}-pqc-base:${tag}"
+            done
+          done
 
       - name: Build sealed image
         run: |
           podman build \
+            --cap-add SYS_ADMIN \
             --secret id=secureboot_key,src=sealed/keys/db.key \
             --secret id=secureboot_cert,src=sealed/keys/db.crt \
             --build-arg IMAGE_TYPE=${{ matrix.image_type }} \
-            -t ghcr.io/${{ github.repository }}/${{ matrix.image_type }}-pqc-sealed:latest \
+            --build-arg BASE_REGISTRY=localhost \
+            -t ${{ matrix.image_type }}-pqc-sealed:latest \
             -f sealed/Containerfile.sealed sealed/
 
-      - name: Push sealed image
-        run: podman push ghcr.io/${{ github.repository }}/${{ matrix.image_type }}-pqc-sealed:latest
+      - name: Tag and push sealed image
+        run: |
+          for registry in "$GHCR_REGISTRY" "$QUAY_REGISTRY"; do
+            for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
+              podman tag ${{ matrix.image_type }}-pqc-sealed:latest \
+                "${registry}/${{ matrix.image_type }}-pqc-sealed:${tag}"
+              podman push "${registry}/${{ matrix.image_type }}-pqc-sealed:${tag}"
+            done
+          done
 
       - name: Install cosign
         uses: sigstore/cosign-installer@v3
 
       - name: Sign images
         run: |
-          cosign sign --yes ghcr.io/${{ github.repository }}/${{ matrix.image_type }}-pqc-base:latest
-          cosign sign --yes ghcr.io/${{ github.repository }}/${{ matrix.image_type }}-pqc-sealed:latest
+          for registry in "$GHCR_REGISTRY" "$QUAY_REGISTRY"; do
+            cosign sign --yes "${registry}/${{ matrix.image_type }}-pqc-base:latest"
+            cosign sign --yes "${registry}/${{ matrix.image_type }}-pqc-sealed:latest"
+          done
+
+  build-and-push-egress:
+    runs-on: ubuntu-latest
+    needs: scan
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to Quay.io
+        uses: docker/login-action@v3
+        with:
+          registry: quay.io
+          username: ${{ secrets.QUAY_ROBOT_USERNAME }}
+          password: ${{ secrets.QUAY_ROBOT_TOKEN }}
+
+      - name: Set image tags
+        id: tags
+        run: |
+          SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          echo "sha_tag=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "date_tag=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Build squid egress image
+        run: podman build -t squid-egress-pqc:latest squid-egress-pqc/
+
+      - name: Tag and push egress image
+        run: |
+          for registry in "$GHCR_REGISTRY" "$QUAY_REGISTRY"; do
+            for tag in latest ${{ steps.tags.outputs.sha_tag }} ${{ steps.tags.outputs.date_tag }}; do
+              podman tag squid-egress-pqc:latest \
+                "${registry}/squid-egress-pqc:${tag}"
+              podman push "${registry}/squid-egress-pqc:${tag}"
+            done
+          done
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign image
+        run: |
+          for registry in "$GHCR_REGISTRY" "$QUAY_REGISTRY"; do
+            cosign sign --yes "${registry}/squid-egress-pqc:latest"
+          done
