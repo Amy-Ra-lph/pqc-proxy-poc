@@ -386,6 +386,71 @@ td code {
 .legend-dot.mitigated { background: var(--rh-green); }
 .legend-dot.production { background: var(--rh-gold); }
 
+/* ── PROOF EVIDENCE ── */
+.proof-env {
+  display: flex; gap: 2rem; flex-wrap: wrap; margin: 1.5rem 0;
+}
+.proof-env .env-item {
+  font-size: 0.85rem; color: var(--text-secondary);
+}
+.proof-env .env-item strong { color: var(--text-primary); }
+.proof-result {
+  display: flex; align-items: center; gap: 0.5rem;
+  font-family: var(--font-mono); font-size: 0.8rem;
+}
+.proof-result.pass { color: var(--rh-green-light); }
+.proof-result.fail { color: var(--rh-red); }
+td .proof-output {
+  font-family: var(--font-mono); font-size: 0.75rem;
+  color: var(--text-muted); display: block; margin-top: 0.15rem;
+}
+.evidence-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin: 1.5rem 0;
+}
+@media (max-width: 768px) { .evidence-grid { grid-template-columns: 1fr; } }
+.evidence-block {
+  background: var(--surface-dark);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  overflow-x: auto;
+}
+.evidence-block .ev-label {
+  color: var(--text-muted); font-size: 0.7rem; text-transform: uppercase;
+  letter-spacing: 0.05em; margin-bottom: 0.5rem; display: block;
+  font-family: var(--font-body);
+}
+.evidence-block .ev-pass { color: var(--rh-green-light); }
+.evidence-block .ev-fail { color: var(--rh-red); }
+.evidence-block .ev-key { color: var(--rh-teal); }
+.evidence-block .ev-comment { color: var(--text-muted); }
+.attestation-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin: 1.5rem 0;
+}
+@media (max-width: 768px) { .attestation-grid { grid-template-columns: repeat(2, 1fr); } }
+.attestation-card {
+  background: var(--surface-card);
+  border: 1px solid rgba(62,134,53,0.3);
+  border-radius: 10px;
+  padding: 1.25rem;
+  text-align: center;
+}
+.attestation-card .att-icon { font-size: 1.5rem; margin-bottom: 0.5rem; }
+.attestation-card .att-type {
+  font-family: var(--font-display); font-weight: 600; font-size: 0.95rem;
+  color: var(--rh-white); margin-bottom: 0.25rem;
+}
+.attestation-card .att-detail {
+  font-size: 0.8rem; color: var(--text-secondary);
+}
+.attestation-card .att-check {
+  color: var(--rh-green-light); font-weight: 700; font-size: 0.85rem;
+  margin-top: 0.5rem;
+}
+
 /* ── FOOTER ── */
 footer {
   text-align: center; padding: 3rem 2rem;
@@ -411,6 +476,7 @@ footer {
   <a href="#ssh">SSH Bastion</a>
   <a href="#sealed">Sealed Images</a>
   <a href="#validated">Validated</a>
+  <a href="#proof">Proof</a>
   <a href="#threats">Threats</a>
   <a href="#comparison">Comparison</a>
 </nav>
@@ -1347,6 +1413,222 @@ footer {
     <div class="threat-item production">
       <div class="threat-label"><span class="badge badge-prod">Pending</span> Ansible Deployment</div>
       <div class="threat-desc">Playbooks syntax-checked (3/3 pass). Not yet run against real hosts. Roles cover bootc switch, IPA enrollment, cert provisioning, and verification.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════ PROOF ═══════════════════ -->
+<section id="proof">
+  <h2>Cryptographic Proof</h2>
+  <p>Automated evidence capture on sealed bootc images. 10 tests confirm PQC negotiation succeeds and classical-only connections are rejected in PQC-only mode.</p>
+
+  <div class="proof-env">
+    <div class="env-item"><strong>OS:</strong> RHEL 10.3 Beta</div>
+    <div class="env-item"><strong>OpenSSL:</strong> 3.5.10</div>
+    <div class="env-item"><strong>Kernel:</strong> 6.12.0</div>
+    <div class="env-item"><strong>Images:</strong> 4 sealed bootc (stunnel, nginx, haproxy, SSH)</div>
+  </div>
+
+  <h3>Test Results</h3>
+  <table>
+    <tr>
+      <th>#</th>
+      <th>Protocol</th>
+      <th>Mode</th>
+      <th>Client Offers</th>
+      <th>Expected</th>
+      <th>Observed</th>
+    </tr>
+    <tr>
+      <td>1</td>
+      <td>TLS (stunnel)</td>
+      <td>Hybrid</td>
+      <td><code>X25519MLKEM768</code></td>
+      <td style="color:var(--rh-green-light)">SUCCESS</td>
+      <td><code>Negotiated TLS1.3 group: X25519MLKEM768</code></td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>TLS (stunnel)</td>
+      <td>Hybrid</td>
+      <td><code>prime256v1</code></td>
+      <td style="color:var(--rh-green-light)">SUCCESS</td>
+      <td><code>Peer Temp Key: ECDH, prime256v1, 256 bits</code></td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td>TLS (stunnel)</td>
+      <td>PQC-only</td>
+      <td><code>X25519MLKEM768</code></td>
+      <td style="color:var(--rh-green-light)">SUCCESS</td>
+      <td><code>Negotiated TLS1.3 group: X25519MLKEM768</code></td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <td>TLS (stunnel)</td>
+      <td>PQC-only</td>
+      <td><code>prime256v1</code></td>
+      <td style="color:var(--rh-red)">REJECT</td>
+      <td><code>ssl/tls alert handshake failure</code></td>
+    </tr>
+    <tr>
+      <td>5</td>
+      <td>TLS (stunnel)</td>
+      <td>PQC-only</td>
+      <td><code>X25519</code></td>
+      <td style="color:var(--rh-red)">REJECT</td>
+      <td><code>ssl/tls alert handshake failure</code></td>
+    </tr>
+    <tr>
+      <td>6</td>
+      <td>TLS (nginx)</td>
+      <td>PQC-only</td>
+      <td><code>X25519MLKEM768</code></td>
+      <td style="color:var(--rh-green-light)">SUCCESS</td>
+      <td><code>Negotiated TLS1.3 group: X25519MLKEM768</code></td>
+    </tr>
+    <tr>
+      <td>7</td>
+      <td>TLS (nginx)</td>
+      <td>PQC-only</td>
+      <td><code>prime256v1</code></td>
+      <td style="color:var(--rh-red)">REJECT</td>
+      <td><code>ssl/tls alert handshake failure</code></td>
+    </tr>
+    <tr>
+      <td>8</td>
+      <td>SSH</td>
+      <td>PQC-only</td>
+      <td><code>mlkem768x25519-sha256</code></td>
+      <td style="color:var(--rh-green-light)">KEX OK</td>
+      <td><code>kex: algorithm: mlkem768x25519-sha256</code></td>
+    </tr>
+    <tr>
+      <td>9</td>
+      <td>SSH</td>
+      <td>PQC-only</td>
+      <td><code>curve25519-sha256</code></td>
+      <td style="color:var(--rh-red)">REJECT</td>
+      <td><code>no matching key exchange method found</code></td>
+    </tr>
+    <tr>
+      <td>10</td>
+      <td>SSH</td>
+      <td>PQC-only</td>
+      <td><code>ecdh-sha2-nistp256</code></td>
+      <td style="color:var(--rh-red)">REJECT</td>
+      <td><code>no matching key exchange method found</code></td>
+    </tr>
+  </table>
+
+  <h3>Evidence Capture</h3>
+  <div class="evidence-grid">
+    <div class="evidence-block">
+      <span class="ev-label">Test 3 &mdash; TLS PQC-only: ML-KEM succeeds</span>
+<span class="ev-pass">CONNECTION ESTABLISHED</span>
+<span class="ev-key">Protocol version:</span> TLSv1.3
+<span class="ev-key">Ciphersuite:</span> TLS_AES_256_GCM_SHA384
+<span class="ev-key">Negotiated TLS1.3 group:</span> <span class="ev-pass">X25519MLKEM768</span>
+    </div>
+    <div class="evidence-block">
+      <span class="ev-label">Test 4 &mdash; TLS PQC-only: classical rejected</span>
+<span class="ev-comment">$ openssl s_client -connect proxy:8445 -groups prime256v1 -brief</span>
+<span class="ev-fail">error:0A000410:SSL routines:ssl3_read_bytes:
+  ssl/tls alert handshake failure</span>
+
+<span class="ev-comment">Server only advertises X25519MLKEM768.
+Client offers only prime256v1 &rarr; no common group &rarr; rejected.</span>
+    </div>
+  </div>
+  <div class="evidence-grid">
+    <div class="evidence-block">
+      <span class="ev-label">Test 8 &mdash; SSH PQC-only: ML-KEM KEX succeeds</span>
+<span class="ev-key">kex: algorithm:</span> <span class="ev-pass">mlkem768x25519-sha256</span>
+<span class="ev-key">kex: host key algorithm:</span> ssh-ed25519
+<span class="ev-key">kex: server&rarr;client cipher:</span> aes256-gcm@openssh.com
+<span class="ev-key">kex: client&rarr;server cipher:</span> aes256-gcm@openssh.com
+    </div>
+    <div class="evidence-block">
+      <span class="ev-label">Test 9 &mdash; SSH PQC-only: classical rejected</span>
+<span class="ev-comment">$ ssh -o KexAlgorithms=curve25519-sha256 -p 22 proxy</span>
+<span class="ev-fail">Unable to negotiate with proxy port 22:
+  no matching key exchange method found.</span>
+<span class="ev-fail">Their offer: mlkem768x25519-sha256</span>
+
+<span class="ev-comment">Server only offers mlkem768x25519-sha256.
+Client demands curve25519-sha256 &rarr; no match &rarr; rejected.</span>
+    </div>
+  </div>
+
+  <h3>Crypto Policy Customization</h3>
+  <p>Three scoping levels control which algorithms are available &mdash; from system-wide policy down to per-container isolation.</p>
+
+  <div class="deploy-options">
+    <div class="deploy-option" style="border-color:rgba(135,187,98,0.4)">
+      <h4 style="color:var(--rh-green-light)">1. System-Wide Policy</h4>
+      <div class="best-for">Applies to all crypto consumers on the host</div>
+      <p><code>update-crypto-policies --set DEFAULT:PQ-ONLY</code> sets the floor for OpenSSL, OpenSSH, GnuTLS, NSS, and libreswan. Applications can restrict further but cannot weaken below policy.</p>
+    </div>
+    <div class="deploy-option" style="border-color:rgba(240,171,0,0.4)">
+      <h4 style="color:var(--rh-gold)">2. Per-Backend Subpolicy (.pmod)</h4>
+      <div class="best-for">Scope to specific crypto backends</div>
+      <p>Custom <code>.pmod</code> files in <code>/etc/crypto-policies/policies/modules/</code> target individual backends with the <code>property@backend</code> syntax &mdash; e.g. restrict OpenSSL groups without changing SSH, or vice versa.</p>
+    </div>
+    <div class="deploy-option" style="border-color:rgba(0,149,150,0.4)">
+      <h4 style="color:var(--rh-teal)">3. Per-Container Isolation</h4>
+      <div class="best-for">Each sealed image has its own policy</div>
+      <p>Each PQC proxy container carries its own crypto-policies configuration baked into the sealed image. Front-facing proxy uses <code>DEFAULT:PQ-ONLY</code>; a backend-facing relay could use <code>DEFAULT</code> for classical compatibility.</p>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div>
+      <div class="config-block">
+        <span class="header-label">PQ-ONLY.pmod &mdash; system-wide PQC enforcement</span>
+<span class="comment"># /etc/crypto-policies/policies/modules/PQ-ONLY.pmod</span>
+<span class="comment"># Restrict all backends to PQC key exchange only</span>
+<span class="key">group</span> = <span class="val">X25519MLKEM768</span>
+<span class="key">ssh_group</span> = <span class="val">X25519MLKEM768</span>
+      </div>
+    </div>
+    <div>
+      <div class="config-block">
+        <span class="header-label">PQ-SSH-ONLY.pmod &mdash; per-backend scoping</span>
+<span class="comment"># Restrict SSH to PQC-only, leave TLS libs unchanged</span>
+<span class="key">ssh_group@openssh</span> = <span class="val">mlkem768x25519-sha256</span>
+<span class="comment"># OpenSSL keeps hybrid fallback for TLS</span>
+<span class="key">group@openssl</span> = <span class="val">X25519MLKEM768:X25519:prime256v1</span>
+      </div>
+    </div>
+  </div>
+
+  <h3>Sealed Image Attestation</h3>
+  <p>All 4 sealed images contain a Secure Boot&ndash;signed Unified Kernel Image with composefs digest baked into the kernel cmdline. Every image passes bootc lint with zero warnings.</p>
+
+  <div class="attestation-grid">
+    <div class="attestation-card">
+      <div class="att-icon">&#128274;</div>
+      <div class="att-type">stunnel</div>
+      <div class="att-detail">108 MB signed UKI<br><code>/vmlinuz.efi</code></div>
+      <div class="att-check">14/14 lint &#10003;</div>
+    </div>
+    <div class="attestation-card">
+      <div class="att-icon">&#9881;</div>
+      <div class="att-type">nginx</div>
+      <div class="att-detail">108 MB signed UKI<br><code>/vmlinuz.efi</code></div>
+      <div class="att-check">14/14 lint &#10003;</div>
+    </div>
+    <div class="attestation-card">
+      <div class="att-icon">&#9741;</div>
+      <div class="att-type">HAProxy</div>
+      <div class="att-detail">108 MB signed UKI<br><code>/vmlinuz.efi</code></div>
+      <div class="att-check">14/14 lint &#10003;</div>
+    </div>
+    <div class="attestation-card">
+      <div class="att-icon">&#128273;</div>
+      <div class="att-type">SSH</div>
+      <div class="att-detail">108 MB signed UKI<br><code>/vmlinuz.efi</code></div>
+      <div class="att-check">14/14 lint &#10003;</div>
     </div>
   </div>
 </section>

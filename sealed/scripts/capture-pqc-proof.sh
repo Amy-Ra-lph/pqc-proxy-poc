@@ -42,7 +42,7 @@ HEADER
 
 {
 echo "**Generated:** ${TIMESTAMP}"
-echo "**Host:** $(hostname -f)"
+echo "**Host:** $(hostname -f | sed 's/\.[a-z]*\.eng\.[^.]*\.[^.]*\.\(dc\.\)\?redhat\.com$/\.lab/; s/\.[a-z]*\.lab\.eng\.[^.]*$/\.lab/')"
 echo "**OS:** $(cat /etc/redhat-release 2>/dev/null || echo unknown)"
 echo "**Kernel:** $(uname -r)"
 echo "**OpenSSL:** $(openssl version)"
