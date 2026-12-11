@@ -467,6 +467,7 @@ footer {
   <div class="logo">PQC Proxy + Bastion</div>
   <a href="#overview">Overview</a>
   <a href="#architecture">Architecture</a>
+  <a href="#architecture">Ingress &amp; Egress</a>
   <a href="#network">Network</a>
   <a href="#compatibility">Compatibility</a>
   <a href="#userflow">User Flows</a>
@@ -497,7 +498,7 @@ footer {
 <!-- ═══════════════════ ARCHITECTURE ═══════════════════ -->
 <section id="architecture">
   <h2>Boundary Architecture</h2>
-  <p>All four patterns follow the same principle: terminate quantum-safe key exchange at a RHEL 10.2+ boundary device, then forward to legacy backends over classical protocols on a segmented internal network.</p>
+  <p>The proxy sits at the crypto boundary in both directions. <strong>Inbound:</strong> terminate quantum-safe key exchange from modern clients, forward classically to legacy backends. <strong>Outbound:</strong> accept classical connections from legacy systems, re-encrypt with PQC before reaching the internet. The legacy system needs no changes in either direction.</p>
 
   <div class="legend">
     <div class="legend-item"><div class="legend-dot pq"></div>Quantum-safe (ML-KEM hybrid)</div>
@@ -539,9 +540,44 @@ footer {
       <div class="boundary">Trust Boundary A/E<br>PQC-protected (quantum-safe)</div>
       <div class="boundary">Trust Boundary B/F<br>Classical (network-segmented)</div>
     </div>
+
+    <div class="arch-label" style="margin-top:2.5rem">Egress Path (Legacy &rarr; Internet via PQC)</div>
+    <div class="arch-row">
+      <div class="arch-box backend">Legacy System<br><small style="color:var(--text-secondary)">RHEL 4 / 5 / 6 / 7 / 8</small></div>
+      <div class="arch-arrow classical">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">HTTP / classical TLS</span>
+      </div>
+      <div class="arch-box pqc">PQC Forward Proxy<br><small>RHEL 10.2+ bootc &bull; squid / stunnel</small></div>
+      <div class="arch-arrow quantum">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">TLS 1.3 X25519MLKEM768</span>
+      </div>
+      <div class="arch-box client">External Service<br><small style="color:var(--text-secondary)">Cloud API, registry, repo</small></div>
+    </div>
+
+    <div class="arch-label" style="margin-top:2.5rem">Egress SSH (Legacy &rarr; Remote via PQC)</div>
+    <div class="arch-row">
+      <div class="arch-box backend">Legacy System<br><small style="color:var(--text-secondary)">RHEL 5 / 6 / 7</small></div>
+      <div class="arch-arrow classical">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">SSH classical KEX</span>
+      </div>
+      <div class="arch-box pqc">PQC SSH Gateway<br><small>RHEL 10.2+ bootc &bull; OpenSSH 10.2+</small></div>
+      <div class="arch-arrow quantum">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">SSH mlkem768x25519-sha256</span>
+      </div>
+      <div class="arch-box client">Remote Server<br><small style="color:var(--text-secondary)">Cloud VM, partner site</small></div>
+    </div>
+
+    <div class="trust-boundary">
+      <div class="boundary">Trust Boundary C/G<br>Classical (internal network)</div>
+      <div class="boundary">Trust Boundary D/H<br>PQC-protected (quantum-safe egress)</div>
+    </div>
   </div>
 
-  <p><strong>Key observation:</strong> The internal boundary (B/F) is the weakest link. The proxy eliminates quantum risk externally but does not upgrade the internal connection. An attacker with internal network access sees classical traffic. This is acceptable as a <em>transitional</em> measure when the internal network is properly segmented.</p>
+  <p><strong>Key observation:</strong> The proxy works in <em>both</em> directions. <strong>Inbound</strong> (reverse proxy): external clients connect with PQC, proxy forwards classically to legacy backends. <strong>Outbound</strong> (forward proxy): legacy systems connect classically to the proxy, which re-encrypts with PQC before reaching the internet. The legacy system needs zero changes in either direction &mdash; only the proxy needs PQC-capable crypto.</p>
 
   <h3 id="network">How the Proxy Bridges Two Networks</h3>
   <p>The proxy is <strong>dual-homed</strong> &mdash; it sits on both the external and internal network segments. Clients can only reach the proxy; the backend is only reachable from the proxy's internal interface. Direct client-to-backend traffic is blocked.</p>
