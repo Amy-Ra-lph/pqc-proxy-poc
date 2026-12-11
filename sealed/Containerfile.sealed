@@ -1,0 +1,54 @@
+# Tier 1: Universal sealed image
+# Requires: base image already built
+# Build with:
+#   podman build --cap-add SYS_ADMIN \
+#     --secret id=secureboot_key,src=sealed/keys/db.key \
+#     --secret id=secureboot_cert,src=sealed/keys/db.crt \
+#     --build-arg IMAGE_TYPE=stunnel \
+#     -t <registry>/stunnel-pqc-sealed:latest \
+#     -f sealed/Containerfile.sealed sealed/
+ARG IMAGE_TYPE=stunnel
+ARG BASE_REGISTRY=ghcr.io/amy-ra-lph/pqc-proxy-poc
+FROM ${BASE_REGISTRY}/${IMAGE_TYPE}-pqc-base:latest
+
+# Install build-time deps for UKI generation, then clean /var and /run artifacts
+RUN dnf install -y systemd-ukify && dnf clean all && \
+    rm -rf /var/cache/dnf /var/lib/dnf/history.sqlite* /var/lib/dnf/repos \
+           /var/log/dnf*.log /var/log/hawkey.log /var/log/rhsm/rhsm.log \
+           /var/log/btmp /var/log/lastlog /var/log/wtmp \
+           /var/lib/systemd/catalog/database /var/lib/systemd/random-seed \
+           /var/cache/ldconfig/aux-cache \
+           /var/lib/gssproxy/default.sock \
+           /var/lib/rhsm/productid.js /var/lib/rhsm/repo_server_val \
+           /var/roothome/buildinfo \
+           /var/lib/containers /var/lib/tpm2-tss \
+           /run/certmonger /run/console /run/console-login-helper-messages \
+           /run/criu /run/cryptsetup /run/faillock /run/lock /run/log \
+           /run/lvm /run/mdadm /run/media /run/motd.d /run/mount \
+           /run/ostree /run/rhc /run/rhsm /run/rpcbind /run/samba \
+           /run/sepermit /run/setrans /run/sssd /run/sudo /run/systemd \
+           /run/tpm2-tss /run/unbound /run/user \
+           /run/host /run/motd \
+           /tmp/*
+
+RUN bootc container split-kernel-and-rootfs --output /tmp/kernel-out
+
+# Bind-mount / to /target so bootc doesn't refuse "active root filesystem".
+# --allow-missing-verity: container fs may lack fs-verity; composefs digest
+# is still computed and baked into the UKI cmdline.
+# --sign-kernel: skip PE verify (systemd-sbsign can't verify, only sign).
+RUN --mount=type=secret,id=secureboot_key \
+    --mount=type=secret,id=secureboot_cert \
+    mkdir -p /target && mount --bind / /target && \
+    bootc container ukify \
+      --rootfs /target \
+      --allow-missing-verity \
+      --kernel-dir /tmp/kernel-out/* \
+      -- \
+      --signtool systemd-sbsign \
+      --secureboot-private-key /run/secrets/secureboot_key \
+      --secureboot-certificate /run/secrets/secureboot_cert \
+      --sign-kernel && \
+    umount /target && rmdir /target
+
+RUN rm -rf /tmp/kernel-out /run/host /run/motd /run/mount

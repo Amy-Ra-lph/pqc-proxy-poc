@@ -1,0 +1,13 @@
+[rhel-10-baseos]
+name = RHEL 10 BaseOS (internal)
+baseurl = https://download.devel.redhat.com/rhel-10/nightly/RHEL-10/latest-RHEL-10/compose/BaseOS/$basearch/os/
+enabled = 1
+gpgcheck = 0
+sslverify = 0
+
+[rhel-10-appstream]
+name = RHEL 10 AppStream (internal)
+baseurl = https://download.devel.redhat.com/rhel-10/nightly/RHEL-10/latest-RHEL-10/compose/AppStream/$basearch/os/
+enabled = 1
+gpgcheck = 0
+sslverify = 0

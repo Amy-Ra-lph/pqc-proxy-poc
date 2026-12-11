@@ -1,0 +1,23 @@
+all:
+  children:
+    pqc_builders:
+      hosts:
+        builder.example.com:
+          pqc_build_base_image: "registry.redhat.io/rhel10/rhel-bootc:10.3"
+    pqc_ca:
+      hosts:
+        ca.example.com:
+    pqc_proxies:
+      hosts:
+        stunnel-proxy.example.com:
+          pqc_image_type: stunnel
+          pqc_verify_target_port: 8445
+        nginx-proxy.example.com:
+          pqc_image_type: nginx
+          pqc_verify_target_port: 8443
+        haproxy-proxy.example.com:
+          pqc_image_type: haproxy
+          pqc_verify_target_port: 8443
+        ssh-bastion.example.com:
+          pqc_image_type: ssh
+          pqc_verify_ssh_port: 22

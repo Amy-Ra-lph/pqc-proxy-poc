@@ -1,0 +1,7 @@
+- name: Generate self-signed CA
+  ansible.builtin.include_tasks: generate-ca.yml
+  when: generate_ca | default(false)
+
+- name: Distribute CA certificate
+  ansible.builtin.include_tasks: distribute-ca.yml
+  when: distribute_ca | default(false)

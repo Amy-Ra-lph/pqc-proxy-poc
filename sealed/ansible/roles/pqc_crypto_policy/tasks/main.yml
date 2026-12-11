@@ -1,0 +1,57 @@
+- name: Deploy PQC subpolicy modules
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/crypto-policies/policies/modules/{{ item | basename }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ lookup('fileglob', 'files/*.pmod', wantlist=True) }}"
+  when: pqc_deploy_subpolicies | bool
+  notify: restart-crypto-dependent-services
+
+- name: Check current crypto policy
+  ansible.builtin.command:
+    cmd: update-crypto-policies --show
+  register: current_policy
+  changed_when: false
+
+- name: Set PQC crypto policy
+  ansible.builtin.command:
+    cmd: "update-crypto-policies --set {{ pqc_crypto_policy }}"
+  when: current_policy.stdout | trim != pqc_crypto_policy
+  register: policy_update
+  changed_when: policy_update.rc == 0
+  notify: restart-crypto-dependent-services
+
+- name: Enable FIPS hybrid mode
+  ansible.builtin.command:
+    cmd: "update-crypto-policies --set FIPS:PQ-HYBRID"
+  when:
+    - pqc_crypto_policy_fips_hybrid | bool
+    - current_policy.stdout | trim != 'FIPS:PQ-HYBRID'
+  register: fips_update
+  changed_when: fips_update.rc == 0
+  notify: restart-crypto-dependent-services
+
+- name: Verify active crypto policy
+  ansible.builtin.command:
+    cmd: update-crypto-policies --show
+  register: final_policy
+  changed_when: false
+
+- name: Display crypto policy
+  ansible.builtin.debug:
+    msg: "Crypto policy: {{ final_policy.stdout | trim }}"
+
+- name: Check OpenSSL PQC support
+  ansible.builtin.command:
+    cmd: openssl list -kem-algorithms
+  register: kem_algos
+  changed_when: false
+  failed_when: false
+
+- name: Assert ML-KEM available
+  ansible.builtin.assert:
+    that: "'ML-KEM' in kem_algos.stdout or 'mlkem' in kem_algos.stdout"
+    fail_msg: "OpenSSL does not support ML-KEM — requires OpenSSL 3.5+"
+  when: kem_algos.rc == 0

@@ -1,0 +1,41 @@
+- name: Set cert path
+  ansible.builtin.set_fact:
+    _cert_dir: "{{ '/var/lib/ssh-host-keys' if pqc_verify_image_type == 'ssh' else '/var/lib/certs/' + pqc_verify_image_type }}"
+
+- name: Check cert directory exists
+  ansible.builtin.stat:
+    path: "{{ _cert_dir }}"
+  register: cert_dir_stat
+
+- name: Assert cert directory present
+  ansible.builtin.assert:
+    that: cert_dir_stat.stat.exists
+    fail_msg: "Certificate directory {{ _cert_dir }} does not exist"
+
+- name: Check cert files (TLS)
+  ansible.builtin.stat:
+    path: "{{ _cert_dir }}/{{ item }}"
+  loop:
+    - cert.pem
+    - key.pem
+  register: cert_files
+  when: pqc_verify_image_type != 'ssh'
+
+- name: Assert TLS cert files present
+  ansible.builtin.assert:
+    that: item.stat.exists
+    fail_msg: "Missing cert file: {{ item.item }}"
+  loop: "{{ cert_files.results | default([]) }}"
+  when: pqc_verify_image_type != 'ssh'
+
+- name: Check SSH host keys
+  ansible.builtin.stat:
+    path: "{{ _cert_dir }}/ssh_host_ed25519_key"
+  register: ssh_key
+  when: pqc_verify_image_type == 'ssh'
+
+- name: Assert SSH host key present
+  ansible.builtin.assert:
+    that: ssh_key.stat.exists
+    fail_msg: "SSH host key not found in {{ _cert_dir }}"
+  when: pqc_verify_image_type == 'ssh'

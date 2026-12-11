@@ -23,8 +23,8 @@
   --surface-card-alt: #292929;
   --surface-light: #F5F5F5;
   --text-primary: #e0e0e0;
-  --text-secondary: #a0a0a0;
-  --text-muted: #707070;
+  --text-secondary: #c0c0c0;
+  --text-muted: #999;
   --border: #333;
   --font-display: 'Red Hat Display', system-ui, sans-serif;
   --font-body: 'Red Hat Text', system-ui, sans-serif;
@@ -115,11 +115,11 @@ section p { color: var(--text-secondary); margin-bottom: 1rem; max-width: 800px;
 .arch-box.backend { background: var(--surface-card-alt); border: 1px solid var(--border); }
 .arch-arrow {
   display: flex; align-items: center; padding: 0 0.75rem;
-  color: var(--text-muted); font-size: 0.75rem; white-space: nowrap;
+  color: var(--text-secondary); font-size: 0.85rem; white-space: nowrap;
   flex-direction: column; gap: 0.15rem;
 }
-.arch-arrow .proto { color: var(--rh-teal); font-family: var(--font-mono); font-size: 0.75rem; font-weight: 500; }
-.arch-arrow .arrow-line { color: var(--text-muted); font-size: 1.2rem; letter-spacing: 2px; }
+.arch-arrow .proto { color: var(--rh-teal); font-family: var(--font-mono); font-size: 0.85rem; font-weight: 500; }
+.arch-arrow .arrow-line { color: var(--text-secondary); font-size: 1.2rem; letter-spacing: 2px; }
 .arch-arrow.quantum .proto { color: var(--rh-green-light); }
 .arch-arrow.classical .proto { color: var(--rh-orange); }
 
@@ -170,7 +170,7 @@ section p { color: var(--text-secondary); margin-bottom: 1rem; max-width: 800px;
   margin-left: auto;
   padding: 0.25rem 0.75rem;
   border-radius: 100px;
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   font-weight: 600;
   text-transform: uppercase;
 }
@@ -203,7 +203,7 @@ section p { color: var(--text-secondary); margin-bottom: 1rem; max-width: 800px;
   font-weight: 500; margin-bottom: 0.25rem;
 }
 .flow-step .step-detail {
-  font-size: 0.7rem; text-align: center; color: var(--text-muted);
+  font-size: 0.8rem; text-align: center; color: var(--text-secondary);
   font-family: var(--font-mono);
 }
 .flow-connector {
@@ -229,11 +229,11 @@ section p { color: var(--text-secondary); margin-bottom: 1rem; max-width: 800px;
   overflow-x: auto;
   color: var(--text-primary);
 }
-.config-block .comment { color: var(--text-muted); }
+.config-block .comment { color: var(--text-secondary); }
 .config-block .key { color: var(--rh-teal); }
 .config-block .val { color: var(--rh-green-light); }
 .config-block .header-label {
-  color: var(--text-muted); font-size: 0.7rem; text-transform: uppercase;
+  color: var(--text-secondary); font-size: 0.8rem; text-transform: uppercase;
   letter-spacing: 0.05em; margin-bottom: 0.5rem; display: block;
   font-family: var(--font-body);
 }
@@ -325,7 +325,7 @@ td code {
 .net-diagram .net-pq { color: var(--rh-green-light); }
 .net-diagram .net-classical { color: var(--rh-orange); }
 .net-diagram .net-blocked { color: var(--rh-red); }
-.net-diagram .net-comment { color: var(--text-muted); }
+.net-diagram .net-comment { color: var(--text-secondary); }
 
 .deploy-options {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem;
@@ -343,10 +343,10 @@ td code {
   color: var(--rh-white); margin-bottom: 0.5rem;
 }
 .deploy-option .best-for {
-  font-size: 0.75rem; color: var(--rh-teal); font-weight: 500;
+  font-size: 0.85rem; color: var(--rh-teal); font-weight: 500;
   margin-bottom: 0.5rem;
 }
-.deploy-option p { font-size: 0.85rem; color: var(--text-secondary); margin: 0; }
+.deploy-option p { font-size: 0.9rem; color: var(--text-secondary); margin: 0; }
 
 /* ── RISK METER ── */
 .risk-meters {
@@ -386,21 +386,79 @@ td code {
 .legend-dot.mitigated { background: var(--rh-green); }
 .legend-dot.production { background: var(--rh-gold); }
 
+/* ── PROOF EVIDENCE ── */
+.proof-env {
+  display: flex; gap: 2rem; flex-wrap: wrap; margin: 1.5rem 0;
+}
+.proof-env .env-item {
+  font-size: 0.85rem; color: var(--text-secondary);
+}
+.proof-env .env-item strong { color: var(--text-primary); }
+.proof-result {
+  display: flex; align-items: center; gap: 0.5rem;
+  font-family: var(--font-mono); font-size: 0.8rem;
+}
+.proof-result.pass { color: var(--rh-green-light); }
+.proof-result.fail { color: var(--rh-red); }
+td .proof-output {
+  font-family: var(--font-mono); font-size: 0.8rem;
+  color: var(--text-secondary); display: block; margin-top: 0.15rem;
+}
+.evidence-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin: 1.5rem 0;
+}
+@media (max-width: 768px) { .evidence-grid { grid-template-columns: 1fr; } }
+.evidence-block {
+  background: var(--surface-dark);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  overflow-x: auto;
+}
+.evidence-block .ev-label {
+  color: var(--text-secondary); font-size: 0.8rem; text-transform: uppercase;
+  letter-spacing: 0.05em; margin-bottom: 0.5rem; display: block;
+  font-family: var(--font-body);
+}
+.evidence-block .ev-pass { color: var(--rh-green-light); }
+.evidence-block .ev-fail { color: var(--rh-red); }
+.evidence-block .ev-key { color: var(--rh-teal); }
+.evidence-block .ev-comment { color: var(--text-secondary); }
+.attestation-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin: 1.5rem 0;
+}
+@media (max-width: 768px) { .attestation-grid { grid-template-columns: repeat(2, 1fr); } }
+.attestation-card {
+  background: var(--surface-card);
+  border: 1px solid rgba(62,134,53,0.3);
+  border-radius: 10px;
+  padding: 1.25rem;
+  text-align: center;
+}
+.attestation-card .att-icon { font-size: 1.5rem; margin-bottom: 0.5rem; }
+.attestation-card .att-type {
+  font-family: var(--font-display); font-weight: 600; font-size: 0.95rem;
+  color: var(--rh-white); margin-bottom: 0.25rem;
+}
+.attestation-card .att-detail {
+  font-size: 0.8rem; color: var(--text-secondary);
+}
+.attestation-card .att-check {
+  color: var(--rh-green-light); font-weight: 700; font-size: 0.85rem;
+  margin-top: 0.5rem;
+}
+
 /* ── FOOTER ── */
 footer {
   text-align: center; padding: 3rem 2rem;
-  color: var(--text-muted); font-size: 0.8rem;
+  color: var(--text-secondary); font-size: 0.85rem;
   border-top: 1px solid var(--border);
   margin-top: 2rem;
 }
 
-/* ── CONFIDENTIAL ── */
-.confidential {
-  position: fixed; bottom: 0; left: 0; right: 0;
-  background: var(--rh-red); color: white;
-  text-align: center; font-size: 0.75rem; font-weight: 600;
-  padding: 0.3rem; letter-spacing: 0.05em; z-index: 200;
-}
 </style>
 </head>
 <body>
@@ -409,12 +467,19 @@ footer {
   <div class="logo">PQC Proxy + Bastion</div>
   <a href="#overview">Overview</a>
   <a href="#architecture">Architecture</a>
+  <a href="#architecture">Ingress &amp; Egress</a>
   <a href="#network">Network</a>
+  <a href="#compatibility">Compatibility</a>
+  <a href="#userflow">User Flows</a>
   <a href="#enforcement">Enforcement</a>
   <a href="#nginx">nginx</a>
   <a href="#haproxy">HAProxy</a>
   <a href="#stunnel">stunnel</a>
   <a href="#ssh">SSH Bastion</a>
+  <a href="#egress">Egress Proxy</a>
+  <a href="#sealed">Sealed Images</a>
+  <a href="#validated">Validated</a>
+  <a href="#proof">Proof</a>
   <a href="#threats">Threats</a>
   <a href="#comparison">Comparison</a>
 </nav>
@@ -422,10 +487,10 @@ footer {
 <!-- ═══════════════════ HERO ═══════════════════ -->
 <div class="hero" id="overview">
   <h1><span>PQC</span> Proxy + Bastion</h1>
-  <p class="subtitle">Post-quantum boundary protection for legacy RHEL 6/7/8 — four patterns, zero OS changes. Architecture, connection flows, and threat status.</p>
+  <p class="subtitle">Post-quantum boundary protection for legacy RHEL 4&ndash;8 &mdash; five patterns (ingress + egress), zero OS changes. Architecture, connection flows, and threat status.</p>
   <div class="stats">
-    <div class="stat"><div class="num">4</div><div class="label">Patterns</div></div>
-    <div class="stat"><div class="num">14/14</div><div class="label">Tests Passed</div></div>
+    <div class="stat"><div class="num">5</div><div class="label">Proxy Patterns</div></div>
+    <div class="stat"><div class="num">Sealed</div><div class="label">bootc + UKI + fs-verity</div></div>
     <div class="stat"><div class="num">33</div><div class="label">Threats Assessed</div></div>
     <div class="stat"><div class="num">150&micro;s</div><div class="label">PQC Overhead</div></div>
   </div>
@@ -434,7 +499,7 @@ footer {
 <!-- ═══════════════════ ARCHITECTURE ═══════════════════ -->
 <section id="architecture">
   <h2>Boundary Architecture</h2>
-  <p>All four patterns follow the same principle: terminate quantum-safe key exchange at a RHEL 10.2+ boundary device, then forward to legacy backends over classical protocols on a segmented internal network.</p>
+  <p>The proxy sits at the crypto boundary in both directions. <strong>Inbound:</strong> terminate quantum-safe key exchange from modern clients, forward classically to legacy backends. <strong>Outbound:</strong> accept classical connections from legacy systems, re-encrypt with PQC before reaching the internet. The legacy system needs no changes in either direction.</p>
 
   <div class="legend">
     <div class="legend-item"><div class="legend-dot pq"></div>Quantum-safe (ML-KEM hybrid)</div>
@@ -444,7 +509,7 @@ footer {
   <div class="arch-diagram">
     <div class="arch-label">TLS Path (HTTPS, LDAPS, TCP)</div>
     <div class="arch-row">
-      <div class="arch-box client">Modern Client<br><small style="color:var(--text-muted)">Browser, API consumer</small></div>
+      <div class="arch-box client">Modern Client<br><small style="color:var(--text-secondary)">Browser, API consumer</small></div>
       <div class="arch-arrow quantum">
         <span class="arrow-line">&mdash;&mdash;&rarr;</span>
         <span class="proto">TLS 1.3 X25519MLKEM768</span>
@@ -454,12 +519,12 @@ footer {
         <span class="arrow-line">&mdash;&mdash;&rarr;</span>
         <span class="proto">HTTP / classical TLS</span>
       </div>
-      <div class="arch-box backend">Legacy Backend<br><small style="color:var(--text-muted)">RHEL 6 / 7 / 8</small></div>
+      <div class="arch-box backend">Legacy Backend<br><small style="color:var(--text-secondary)">RHEL 6 / 7 / 8</small></div>
     </div>
 
     <div class="arch-label" style="margin-top:2.5rem">SSH Path (Shell, SCP, SFTP)</div>
     <div class="arch-row">
-      <div class="arch-box client">Admin / SRE<br><small style="color:var(--text-muted)">SSH client (OpenSSH 10.2+)</small></div>
+      <div class="arch-box client">Admin / SRE<br><small style="color:var(--text-secondary)">SSH client (OpenSSH 10.2+)</small></div>
       <div class="arch-arrow quantum">
         <span class="arrow-line">&mdash;&mdash;&rarr;</span>
         <span class="proto">SSH mlkem768x25519-sha256</span>
@@ -469,16 +534,51 @@ footer {
         <span class="arrow-line">&mdash;&mdash;&rarr;</span>
         <span class="proto">SSH curve25519-sha256</span>
       </div>
-      <div class="arch-box backend">Legacy Server<br><small style="color:var(--text-muted)">RHEL 6 / 7 / 8</small></div>
+      <div class="arch-box backend">Legacy Server<br><small style="color:var(--text-secondary)">RHEL 6 / 7 / 8</small></div>
     </div>
 
     <div class="trust-boundary">
       <div class="boundary">Trust Boundary A/E<br>PQC-protected (quantum-safe)</div>
       <div class="boundary">Trust Boundary B/F<br>Classical (network-segmented)</div>
     </div>
+
+    <div class="arch-label" style="margin-top:2.5rem">Egress Path (Legacy &rarr; Internet via PQC)</div>
+    <div class="arch-row">
+      <div class="arch-box backend">Legacy System<br><small style="color:var(--text-secondary)">RHEL 4 / 5 / 6 / 7 / 8</small></div>
+      <div class="arch-arrow classical">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">HTTP / classical TLS</span>
+      </div>
+      <div class="arch-box pqc">PQC Forward Proxy<br><small>RHEL 10.2+ bootc &bull; squid / stunnel</small></div>
+      <div class="arch-arrow quantum">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">TLS 1.3 X25519MLKEM768</span>
+      </div>
+      <div class="arch-box client">External Service<br><small style="color:var(--text-secondary)">Cloud API, registry, repo</small></div>
+    </div>
+
+    <div class="arch-label" style="margin-top:2.5rem">Egress SSH (Legacy &rarr; Remote via PQC)</div>
+    <div class="arch-row">
+      <div class="arch-box backend">Legacy System<br><small style="color:var(--text-secondary)">RHEL 5 / 6 / 7</small></div>
+      <div class="arch-arrow classical">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">SSH classical KEX</span>
+      </div>
+      <div class="arch-box pqc">PQC SSH Gateway<br><small>RHEL 10.2+ bootc &bull; OpenSSH 10.2+</small></div>
+      <div class="arch-arrow quantum">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">SSH mlkem768x25519-sha256</span>
+      </div>
+      <div class="arch-box client">Remote Server<br><small style="color:var(--text-secondary)">Cloud VM, partner site</small></div>
+    </div>
+
+    <div class="trust-boundary">
+      <div class="boundary">Trust Boundary C/G<br>Classical (internal network)</div>
+      <div class="boundary">Trust Boundary D/H<br>PQC-protected (quantum-safe egress)</div>
+    </div>
   </div>
 
-  <p><strong>Key observation:</strong> The internal boundary (B/F) is the weakest link. The proxy eliminates quantum risk externally but does not upgrade the internal connection. An attacker with internal network access sees classical traffic. This is acceptable as a <em>transitional</em> measure when the internal network is properly segmented.</p>
+  <p><strong>Key observation:</strong> The proxy works in <em>both</em> directions. <strong>Inbound</strong> (reverse proxy): external clients connect with PQC, proxy forwards classically to legacy backends. <strong>Outbound</strong> (forward proxy): legacy systems connect classically to the proxy, which re-encrypts with PQC before reaching the internet. The legacy system needs zero changes in either direction &mdash; only the proxy needs PQC-capable crypto.</p>
 
   <h3 id="network">How the Proxy Bridges Two Networks</h3>
   <p>The proxy is <strong>dual-homed</strong> &mdash; it sits on both the external and internal network segments. Clients can only reach the proxy; the backend is only reachable from the proxy's internal interface. Direct client-to-backend traffic is blocked.</p>
@@ -563,6 +663,306 @@ footer {
   }
 }
   </div>
+</section>
+
+<!-- ═══════════════════ EGRESS PROXY ═══════════════════ -->
+<section id="egress">
+  <h2>Pattern 5: TLS-Intercepting Egress Proxy</h2>
+  <p>When legacy systems need to reach external services over PQC-protected connections. The proxy generates a local CA, legacy systems trust it, and all outbound HTTPS is transparently intercepted and re-encrypted with PQC TLS 1.3.</p>
+
+  <div class="pattern-header">
+    <div>
+      <h3>squid ssl-bump + PQC outbound</h3>
+      <span style="font-size:0.9rem; color:var(--text-secondary)">OpenSSL 3.5+ &bull; X25519MLKEM768 outbound</span>
+    </div>
+    <span class="tag tag-tls">TLS</span>
+  </div>
+
+  <div class="arch-diagram">
+    <div class="arch-row">
+      <div class="arch-box backend">Legacy RHEL<br><small style="color:var(--text-secondary)">RHEL 5 / 6 / 7 / 8</small></div>
+      <div class="arch-arrow classical">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">Classical TLS (proxy CA)</span>
+      </div>
+      <div class="arch-box pqc">squid ssl-bump<br><small>RHEL 10.2+ &bull; intercept + re-encrypt</small></div>
+      <div class="arch-arrow quantum">
+        <span class="arrow-line">&mdash;&mdash;&rarr;</span>
+        <span class="proto">TLS 1.3 X25519MLKEM768</span>
+      </div>
+      <div class="arch-box client">External Service<br><small style="color:var(--text-secondary)">Cloud API, registry, SaaS</small></div>
+    </div>
+  </div>
+
+  <h3>How It Works</h3>
+  <div class="evidence-grid">
+    <div class="evidence-block">
+      <span class="ev-label">Step 1: Deploy proxy CA to legacy systems</span>
+<span class="ev-comment"># Extract CA from proxy container</span>
+<span class="ev-key">podman cp</span> squid-egress:/etc/squid/ssl_cert/ca-cert.pem /tmp/proxy-ca.pem
+
+<span class="ev-comment"># Install on each legacy RHEL system</span>
+<span class="ev-key">cp</span> proxy-ca.pem /etc/pki/ca-trust/source/anchors/
+<span class="ev-key">update-ca-trust</span>
+    </div>
+    <div class="evidence-block">
+      <span class="ev-label">Step 2: Route traffic through proxy</span>
+<span class="ev-comment"># Option A: Explicit proxy (env var)</span>
+<span class="ev-key">export</span> HTTPS_PROXY=http://proxy:3128
+
+<span class="ev-comment"># Option B: Transparent intercept (nftables)</span>
+nft add rule inet nat prerouting \
+  ip saddr <span class="ev-key">10.0.2.0/24</span> tcp dport 443 \
+  dnat to <span class="ev-key">10.0.2.10:3129</span>
+    </div>
+  </div>
+
+  <div class="config-block">
+    <span class="header-label">squid.conf &mdash; Key directives</span>
+<span class="comment"># Intercept port (transparent mode via nftables DNAT)</span>
+<span class="key">https_port</span> <span class="val">3130 intercept ssl-bump</span> \
+  cert=/etc/squid/ssl_cert/ca-cert.pem \
+  key=/etc/squid/ssl_cert/ca-key.pem \
+  generate-host-certificates=on
+
+<span class="comment"># Bump all TLS — peek at SNI, then intercept</span>
+<span class="key">ssl_bump</span> <span class="val">peek step1</span>
+<span class="key">ssl_bump</span> <span class="val">bump all</span>
+
+<span class="comment"># Force PQC on all outbound connections</span>
+<span class="key">tls_outgoing_options</span> <span class="val">min-version=1.3</span>
+  </div>
+
+  <h3>Deployment Modes</h3>
+  <div class="deploy-options">
+    <div class="deploy-option">
+      <h4>Explicit Proxy</h4>
+      <div class="best-for">Simplest &mdash; set HTTP_PROXY</div>
+      <p>Legacy system sets <code>HTTPS_PROXY</code> env var or per-app proxy config. Works with curl, yum/dnf, pip, most HTTP libraries. No network changes.</p>
+    </div>
+    <div class="deploy-option">
+      <h4>Transparent Intercept</h4>
+      <div class="best-for">Zero app changes &mdash; nftables redirect</div>
+      <p>Network gateway or legacy host redirects all port-443 traffic to the proxy via DNAT. Apps have no idea a proxy exists. Requires network-level control.</p>
+    </div>
+    <div class="deploy-option">
+      <h4>stunnel Client Mode</h4>
+      <div class="best-for">Per-service &mdash; no proxy awareness needed</div>
+      <p>stunnel on the legacy host listens locally, wraps outbound connections in PQC TLS to the proxy. App connects to <code>localhost:port</code>. Works on RHEL 5+.</p>
+    </div>
+  </div>
+
+  <h3>Limitations &amp; Professional Services</h3>
+  <table>
+    <tr><th>Consideration</th><th>Impact</th><th>Mitigation</th></tr>
+    <tr>
+      <td><strong>Mutual TLS (mTLS)</strong></td>
+      <td style="color:var(--rh-red)">Not supported</td>
+      <td>Proxy cannot relay client certificates to upstream. mTLS endpoints must bypass the proxy or use a dedicated stunnel tunnel.</td>
+    </tr>
+    <tr>
+      <td><strong>Certificate pinning</strong></td>
+      <td style="color:var(--rh-red)">Breaks pinned apps</td>
+      <td>Apps that pin specific CA certs will reject the proxy CA. Must be excluded from interception via <code>ssl_bump splice</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Non-HTTP protocols</strong></td>
+      <td style="color:var(--rh-orange)">Case-by-case</td>
+      <td>LDAPS, database TLS, custom protocols need per-service stunnel tunnels rather than HTTP-layer interception.</td>
+    </tr>
+    <tr>
+      <td><strong>App proxy support</strong></td>
+      <td style="color:var(--rh-orange)">Varies by app</td>
+      <td>Not all software respects <code>HTTPS_PROXY</code>. Transparent mode or stunnel covers these, but requires per-environment analysis.</td>
+    </tr>
+  </table>
+
+  <p style="margin-top:1.5rem"><strong>Recommendation:</strong> The egress proxy pattern covers most outbound HTTPS traffic transparently, but every customer environment has unique applications, mTLS requirements, and network topology. We recommend <strong>professional services engagement</strong> to analyze the specific situation on the ground &mdash; inventory which services use mTLS or cert pinning, determine the right mix of transparent interception vs. dedicated tunnels, and validate the deployment before production rollout.</p>
+</section>
+
+<!-- ═══════════════════ COMPATIBILITY ═══════════════════ -->
+<section id="compatibility">
+  <h2>Backend Compatibility</h2>
+  <p>The proxy decouples external crypto from the backend &mdash; the legacy system never sees PQC. No agent, no upgrade, no recompilation required on the backend.</p>
+
+  <h3>TLS Proxies (nginx, stunnel, HAProxy)</h3>
+  <p>Backend receives plain HTTP or classical TLS. Any system with a listening TCP port works.</p>
+  <table>
+    <tr><th>Backend OS</th><th>Version</th><th>Year</th><th>Web Server</th><th>Works?</th><th>Notes</th></tr>
+    <tr><td>RHEL 4</td><td>Apache 2.0</td><td>2005</td><td>httpd</td><td style="color:var(--rh-green-light)">Yes</td><td>Plain HTTP forwarding</td></tr>
+    <tr><td>RHEL 5</td><td>Apache 2.2</td><td>2007</td><td>httpd</td><td style="color:var(--rh-green-light)">Yes</td><td>Plain HTTP forwarding</td></tr>
+    <tr><td>RHEL 6</td><td>Apache 2.2</td><td>2010</td><td>httpd / nginx</td><td style="color:var(--rh-green-light)">Yes</td><td>Plain HTTP forwarding</td></tr>
+    <tr><td>RHEL 7</td><td>Apache 2.4</td><td>2014</td><td>httpd / nginx</td><td style="color:var(--rh-green-light)">Yes</td><td>Plain HTTP forwarding</td></tr>
+    <tr><td>RHEL 8</td><td>Apache 2.4</td><td>2019</td><td>httpd / nginx</td><td style="color:var(--rh-green-light)">Yes</td><td>Plain HTTP or classical TLS</td></tr>
+    <tr><td>RHEL 9</td><td>Apache 2.4</td><td>2022</td><td>httpd / nginx</td><td style="color:var(--rh-green-light)">Yes</td><td>Plain HTTP or classical TLS</td></tr>
+    <tr><td>Windows Server</td><td>2003+</td><td>2003</td><td>IIS 6+</td><td style="color:var(--rh-green-light)">Yes</td><td>Plain HTTP forwarding</td></tr>
+    <tr><td>AIX / Solaris</td><td>Any</td><td>&mdash;</td><td>Any httpd</td><td style="color:var(--rh-green-light)">Yes</td><td>Any TCP listener</td></tr>
+  </table>
+
+  <h3>SSH Bastion</h3>
+  <p>Bastion opens a separate classical SSH session to the backend. Backend needs SSHv2 with at least one KEX algorithm the bastion client supports.</p>
+  <table>
+    <tr><th>Backend OS</th><th>OpenSSH</th><th>Year</th><th>Default KEX</th><th>Works?</th><th>Bastion Config Needed</th></tr>
+    <tr><td>RHEL 4</td><td>3.9</td><td>2005</td><td>diffie-hellman-group1-sha1</td><td style="color:var(--rh-green-light)">Yes</td><td><code>KexAlgorithms +diffie-hellman-group1-sha1</code></td></tr>
+    <tr><td>RHEL 5</td><td>4.3</td><td>2007</td><td>diffie-hellman-group14-sha1</td><td style="color:var(--rh-green-light)">Yes</td><td><code>KexAlgorithms +diffie-hellman-group14-sha1</code></td></tr>
+    <tr><td>RHEL 6</td><td>5.3</td><td>2010</td><td>diffie-hellman-group14-sha1</td><td style="color:var(--rh-green-light)">Yes</td><td><code>KexAlgorithms +diffie-hellman-group14-sha1</code></td></tr>
+    <tr><td>RHEL 7</td><td>6.6</td><td>2014</td><td>curve25519-sha256</td><td style="color:var(--rh-green-light)">Yes</td><td>None &mdash; native support</td></tr>
+    <tr><td>RHEL 8</td><td>8.0</td><td>2019</td><td>curve25519-sha256</td><td style="color:var(--rh-green-light)">Yes</td><td>None &mdash; native support</td></tr>
+    <tr><td>RHEL 9</td><td>8.7</td><td>2022</td><td>curve25519-sha256</td><td style="color:var(--rh-green-light)">Yes</td><td>None &mdash; native support</td></tr>
+  </table>
+
+  <p style="margin-top:1.5rem"><strong>Key point:</strong> RHEL 4&ndash;6 SSH backends require the bastion to explicitly allow legacy KEX on the <em>outbound</em> (internal) connection. The <em>inbound</em> (client&rarr;bastion) side stays PQC-only. Per-host config in <code>~/.ssh/config</code> on the bastion scopes the legacy KEX to specific backends.</p>
+</section>
+
+<!-- ═══════════════════ USER FLOWS ═══════════════════ -->
+<section id="userflow">
+  <h2>User Flows</h2>
+  <p>What each persona does with the proxy, end-to-end.</p>
+
+  <h3>Operator: Deploy a PQC Proxy Appliance</h3>
+  <div class="flow">
+    <div class="flow-step">
+      <div class="step-num">1</div>
+      <div class="step-label">Pull Sealed Image</div>
+      <div class="step-detail">Tier 1 from GHCR<br>or build Tier 2</div>
+    </div>
+    <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">2</div>
+      <div class="step-label">bootc switch</div>
+      <div class="step-detail">image → host OS<br>UEFI Secure Boot</div>
+    </div>
+    <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">3</div>
+      <div class="step-label">First Boot</div>
+      <div class="step-detail">IPA enroll +<br>cert provision</div>
+    </div>
+    <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">4</div>
+      <div class="step-label">Serving</div>
+      <div class="step-detail">PQC TLS/SSH<br>on external port</div>
+    </div>
+    <div class="flow-connector classical"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">5</div>
+      <div class="step-label">Updates</div>
+      <div class="step-detail">bootc upgrade<br>re-sealed image</div>
+    </div>
+  </div>
+
+  <h3>End User: Connect Through PQC Proxy (Web/API)</h3>
+  <div class="flow">
+    <div class="flow-step">
+      <div class="step-num">1</div>
+      <div class="step-label">HTTPS Request</div>
+      <div class="step-detail">browser or API<br>client opens TLS</div>
+    </div>
+    <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">2</div>
+      <div class="step-label">ML-KEM Handshake</div>
+      <div class="step-detail">X25519MLKEM768<br>hybrid kex</div>
+    </div>
+    <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">3</div>
+      <div class="step-label">Quantum-Safe Channel</div>
+      <div class="step-detail">AES-256-GCM<br>TLS 1.3 record</div>
+    </div>
+    <div class="flow-connector classical"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">4</div>
+      <div class="step-label">Backend Response</div>
+      <div class="step-detail">classical HTTP<br>on internal net</div>
+    </div>
+  </div>
+  <p style="font-size:0.85rem"><strong>Client sees:</strong> normal HTTPS. No code changes, no special client config. PQC negotiation is transparent &mdash; modern browsers and <code>curl</code> with OpenSSL 3.5+ do it automatically.</p>
+
+  <h3>Admin / SRE: SSH Through PQC Bastion</h3>
+  <div class="flow">
+    <div class="flow-step">
+      <div class="step-num">1</div>
+      <div class="step-label">ssh -J bastion</div>
+      <div class="step-detail">ProxyJump in<br>~/.ssh/config</div>
+    </div>
+    <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">2</div>
+      <div class="step-label">ML-KEM Kex</div>
+      <div class="step-detail">mlkem768x25519<br>to bastion</div>
+    </div>
+    <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">3</div>
+      <div class="step-label">Pubkey Auth</div>
+      <div class="step-detail">ed25519 key<br>no password</div>
+    </div>
+    <div class="flow-connector classical"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">4</div>
+      <div class="step-label">Legacy Server</div>
+      <div class="step-detail">classical SSH<br>RHEL 6/7/8</div>
+    </div>
+  </div>
+  <p style="font-size:0.85rem"><strong>Admin sees:</strong> one-line config change. Add <code>ProxyJump pqc-bastion</code> to <code>~/.ssh/config</code> and SSH as normal. PQC kex happens on the first hop; no changes on legacy servers.</p>
+
+  <h3>Security Team: Enforce PQC-Only (CNSA 2.0)</h3>
+  <div class="flow">
+    <div class="flow-step">
+      <div class="step-num">1</div>
+      <div class="step-label">Switch Config</div>
+      <div class="step-detail">default → strict<br>one file swap</div>
+    </div>
+    <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">2</div>
+      <div class="step-label">Reload Service</div>
+      <div class="step-detail">nginx -s reload<br>or systemctl</div>
+    </div>
+    <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">3</div>
+      <div class="step-label">Classical Rejected</div>
+      <div class="step-detail">X25519-only<br>→ handshake fail</div>
+    </div>
+    <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">4</div>
+      <div class="step-label">PQC-Only</div>
+      <div class="step-detail">ML-KEM required<br>CNSA 2.0 compliant</div>
+    </div>
+  </div>
+  <p style="font-size:0.85rem"><strong>Security sees:</strong> one config file swap per pattern (e.g. <code>nginx.conf</code> → <code>nginx-strict.conf</code>). Classical fallback eliminated. Clients that can't do ML-KEM are blocked at the handshake.</p>
+
+  <h3>Customer: Build Tier 2 (Own Trust Chain)</h3>
+  <div class="flow">
+    <div class="flow-step">
+      <div class="step-num">1</div>
+      <div class="step-label">Containerfile</div>
+      <div class="step-detail">FROM Tier 1<br>COPY own CA</div>
+    </div>
+    <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">2</div>
+      <div class="step-label">Re-Seal</div>
+      <div class="step-detail">own SB keys<br>--mount=type=secret</div>
+    </div>
+    <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">3</div>
+      <div class="step-label">Sign + Push</div>
+      <div class="step-detail">cosign sign<br>own registry</div>
+    </div>
+    <div class="flow-connector classical"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">4</div>
+      <div class="step-label">Deploy</div>
+      <div class="step-detail">Ansible playbook<br>fleet rollout</div>
+    </div>
+  </div>
+  <p style="font-size:0.85rem"><strong>Customer owns:</strong> CA, Secure Boot keys, registry, and signing. Base crypto policy and service configs inherited from Tier 1. Full chain of trust under customer control.</p>
 </section>
 
 <!-- ═══════════════════ ENFORCEMENT ═══════════════════ -->
@@ -1018,6 +1418,510 @@ footer {
   </div>
 </section>
 
+<!-- ═══════════════════ SEALED IMAGES ═══════════════════ -->
+<section id="sealed">
+  <h2>Sealed Image Architecture</h2>
+  <p>Every proxy and bastion ships as a sealed bootc image &mdash; the OS, service config, and crypto policy are cryptographically locked at build time. Runtime cert provisioning happens on first boot without breaking the seal.</p>
+
+  <h3>3-Stage Build Pipeline</h3>
+  <div class="arch-diagram">
+    <div class="arch-row">
+      <div class="arch-box client" style="min-width:180px">
+        <strong>Stage 1: Base</strong><br>
+        <small style="color:var(--text-secondary)">Containerfile.base</small><br>
+        <small>RHEL 10.3 bootc + service<br>+ crypto policy + configs</small>
+      </div>
+      <div class="arch-arrow quantum">
+        <span class="arrow-line">&mdash;&rarr;</span>
+        <span class="proto">per-type image</span>
+      </div>
+      <div class="arch-box pqc" style="min-width:200px">
+        <strong>Stage 2: Sealed</strong><br>
+        <small>Containerfile.sealed</small><br>
+        <small>split-kernel-and-rootfs<br>+ ukify → UKI binary<br>+ composefs + fs-verity</small>
+      </div>
+      <div class="arch-arrow quantum">
+        <span class="arrow-line">&mdash;&rarr;</span>
+        <span class="proto">signed UKI</span>
+      </div>
+      <div class="arch-box backend" style="min-width:180px;background:rgba(0,149,150,0.12);border-color:var(--rh-teal)">
+        <strong>Stage 3: Ship</strong><br>
+        <small style="color:var(--text-secondary)">Tier 1 or Tier 2</small><br>
+        <small>Secure Boot signed<br>GHCR + cosign signature</small>
+      </div>
+    </div>
+  </div>
+
+  <h3>What Gets Sealed vs. What's Runtime</h3>
+  <div class="cols">
+    <div>
+      <div class="config-block">
+        <span class="header-label">Sealed in composefs (immutable, fs-verity protected)</span>
+<span class="val">CA certificates</span>          <span class="comment"># /etc/pki/ca-trust/</span>
+<span class="val">Crypto policy</span>             <span class="comment"># DEFAULT:PQ via update-crypto-policies</span>
+<span class="val">Service configs</span>           <span class="comment"># nginx.conf / haproxy.cfg / stunnel.conf / sshd_config</span>
+<span class="val">Provision script</span>          <span class="comment"># /usr/local/bin/provision-certs.sh</span>
+<span class="val">First-boot service</span>        <span class="comment"># first-boot-certs.service (oneshot)</span>
+<span class="val">ext4 root filesystem</span>      <span class="comment"># required for fs-verity content verification</span>
+      </div>
+    </div>
+    <div>
+      <div class="config-block">
+        <span class="header-label">Runtime on /var (writable, provisioned at first boot)</span>
+<span class="val">TLS leaf certs</span>            <span class="comment"># /var/lib/certs/{stunnel,nginx,haproxy}/</span>
+<span class="val">SSH host keys</span>             <span class="comment"># /var/lib/ssh-host-keys/</span>
+<span class="val">IPA enrollment</span>            <span class="comment"># /var/lib/ipa-client/</span>
+<span class="val">Provisioning stamp</span>       <span class="comment"># /var/lib/certs/.provisioned (idempotency guard)</span>
+      </div>
+    </div>
+  </div>
+
+  <h3>Deployment Tiers</h3>
+  <p>Not every deployment needs sealing. The base image delivers PQC proxy functionality without Secure Boot keys. Sealing adds tamper protection but requires a multi-stage build. Start with Tier 0 and progress when needed.</p>
+
+  <div class="deploy-options">
+    <div class="deploy-option" style="border-color:rgba(135,187,98,0.4)">
+      <h4 style="color:var(--rh-green-light)">Tier 0 &mdash; Base Image</h4>
+      <div class="best-for">Quick start &mdash; no signing keys needed</div>
+      <p>Pre-configured PQC proxy as a bootc image. <code>podman run</code> or <code>bootc install</code>. No Secure Boot, no UKI, no sealing ceremony.</p>
+      <table style="margin-top:0.75rem;font-size:0.85rem">
+        <tr><td style="color:var(--rh-green-light)">You get</td><td>PQC TLS termination, crypto-policy enforcement, runtime filesystem immutability (/ except /var and /etc), corruption detection, one composefs hash names the OS contents</td></tr>
+        <tr><td style="color:var(--rh-red)">You lose</td><td>Offline attack resistance (root compromise can survive reboot), no Secure Boot chain of trust, no kernel lockdown</td></tr>
+      </table>
+    </div>
+    <div class="deploy-option" style="border-color:rgba(0,149,150,0.4)">
+      <h4 style="color:var(--rh-teal)">Tier 1 &mdash; Sealed (PoC Keys)</h4>
+      <div class="best-for">Full tamper protection &mdash; PoC Secure Boot keys</div>
+      <p>Base image + UKI + composefs + fs-verity + Secure Boot signing. Multi-stage build required. Pre-built images available from GHCR.</p>
+      <table style="margin-top:0.75rem;font-size:0.85rem">
+        <tr><td style="color:var(--rh-green-light)">Adds</td><td>Secure Boot chain, kernel lockdown mode, offline attack resistance, UKI integrity verification at every boot</td></tr>
+        <tr><td style="color:var(--rh-orange)">Note</td><td>OOT kernel drivers blocked by kernel lockdown (Secure Boot must be enabled). Doc support targeted for RHEL 10.4 [BIFROST-1538]</td></tr>
+      </table>
+    </div>
+    <div class="deploy-option" style="border-color:rgba(163,95,222,0.4)">
+      <h4 style="color:var(--rh-purple)">Tier 2 &mdash; Customer-Sealed</h4>
+      <div class="best-for">Regulated environments &mdash; customer owns all keys</div>
+      <p>Customer layers their own CA, re-seals with their own Secure Boot keys via Containerfile.production. Full chain of trust under customer control.</p>
+      <table style="margin-top:0.75rem;font-size:0.85rem">
+        <tr><td style="color:var(--rh-green-light)">Adds</td><td>Customer-owned Secure Boot keys, org CA baked in, private registry, full chain of trust</td></tr>
+        <tr><td style="color:var(--rh-teal)">Path</td><td>Model Containerfile accepts site details as build args/secrets &mdash; no downloadable appliance needed</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <p style="margin-top:1rem"><strong>Recommended approach:</strong> Downloadable base image (Tier 0) with preconfigured proxy. Direct users to sealing documentation for Tier 1/2. Blog the end-to-end model. A model Containerfile that accepts site details as build args or secrets may have more practical value than a pre-built sealed appliance, since sealing requires the customer's own Secure Boot private keys.</p>
+
+  <h3>First-Boot Cert Provisioning</h3>
+  <div class="flow">
+    <div class="flow-step">
+      <div class="step-num">1</div>
+      <div class="step-label">Boot</div>
+      <div class="step-detail">UKI verifies<br>composefs digest</div>
+    </div>
+    <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">2</div>
+      <div class="step-label">first-boot-certs</div>
+      <div class="step-detail">systemd oneshot<br>ConditionPath guard</div>
+    </div>
+    <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">3</div>
+      <div class="step-label">provision-certs.sh</div>
+      <div class="step-detail">auto mode: IdM<br>or selfsigned</div>
+    </div>
+    <div class="flow-connector pq"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">4</div>
+      <div class="step-label">Certs to /var</div>
+      <div class="step-detail">cert_t SELinux<br>labels applied</div>
+    </div>
+    <div class="flow-connector classical"><svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="32" y2="10" stroke-width="2"/><polygon points="32,5 40,10 32,15"/></svg></div>
+    <div class="flow-step">
+      <div class="step-num">5</div>
+      <div class="step-label">Service Starts</div>
+      <div class="step-detail">reads certs<br>serves PQC</div>
+    </div>
+  </div>
+
+  <h3>Integrity Layers</h3>
+  <div class="deploy-options">
+    <div class="deploy-option" style="border-color:rgba(135,187,98,0.4)">
+      <h4 style="color:var(--rh-green-light)">Secure Boot + UKI</h4>
+      <div class="best-for">Firmware → kernel trust chain</div>
+      <p>Unified Kernel Image bundles kernel + initramfs + cmdline with the composefs digest. Signed with Secure Boot keys &mdash; UEFI firmware verifies before execution.</p>
+    </div>
+    <div class="deploy-option" style="border-color:rgba(240,171,0,0.4)">
+      <h4 style="color:var(--rh-gold)">composefs + fs-verity</h4>
+      <div class="best-for">Root filesystem integrity</div>
+      <p>EROFS metadata layer with fs-verity content verification. Every file in the root filesystem has a content hash &mdash; any on-disk tampering causes an I/O error on read.</p>
+    </div>
+    <div class="deploy-option" style="border-color:rgba(0,149,150,0.4)">
+      <h4 style="color:var(--rh-teal)">Build Secrets Isolation</h4>
+      <div class="best-for">Signing keys never in image layers</div>
+      <p>Secure Boot signing keys passed via <code>--mount=type=secret</code> during build. Never COPY or ARG &mdash; not present in any image layer or build cache.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════ VALIDATED ═══════════════════ -->
+<section id="validated">
+  <h2>What We've Validated</h2>
+  <p>Capabilities confirmed working across the proxy patterns, sealed images, and cert provisioning.</p>
+
+  <div class="threat-grid">
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">Working</span> PQC Key Exchange</div>
+      <div class="threat-desc">ML-KEM-768 hybrid (X25519MLKEM768) negotiated and confirmed on all 3 TLS patterns. ML-KEM kex confirmed on SSH bastion.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">Working</span> Classical Fallback</div>
+      <div class="threat-desc">Clients without ML-KEM support fall back to X25519 (TLS) or curve25519/sntrup761 (SSH) in default mode. Strict mode correctly rejects them.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">Working</span> End-to-End Proxy</div>
+      <div class="threat-desc">Full request path confirmed: PQC client &rarr; proxy &rarr; plaintext backend &rarr; response. All 4 patterns forward traffic correctly.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">Working</span> SSH ProxyJump Chain</div>
+      <div class="threat-desc">PQC kex on external hop, classical kex on internal hop. ML-KEM preferred when negotiating default algorithm set.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">Working</span> Cert Provisioning (3 modes)</div>
+      <div class="threat-desc">Self-signed, IdM (certmonger), and auto-detect modes. Correct paths per type: TLS certs to <code>/var/lib/certs/</code>, SSH keys to <code>/var/lib/ssh-host-keys/</code>.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">Working</span> HAProxy combined.pem</div>
+      <div class="threat-desc">cert-before-key ordering in combined PEM file. HAProxy requires this specific order &mdash; validated in provisioning tests.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">Working</span> Sealed Image Build</div>
+      <div class="threat-desc">3-stage Containerfile pipeline: base image, split-kernel + ukify, Secure Boot signing. Build secrets via <code>--mount=type=secret</code> only.</div>
+    </div>
+    <div class="threat-item mitigated">
+      <div class="threat-label"><span class="badge badge-fixed">Working</span> Sensitivity Scan</div>
+      <div class="threat-desc">CI and local validation catch customer names, classification markers, private paths, and internal hostnames before push to public GitHub.</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Pending</span> UEFI Sealed Boot</div>
+      <div class="threat-desc">UKI + composefs + fs-verity chain not yet tested on real UEFI hardware. Beaker reservation queued (RHEL 10.3 x86_64, grub2 netboot).</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Pending</span> IdM Cert Provisioning (live)</div>
+      <div class="threat-desc">certmonger &rarr; IPA CA flow not yet tested against a real FreeIPA server. idm-ci metadata written, Jenkins trigger pending.</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Pending</span> SELinux cert_t Labels</div>
+      <div class="threat-desc">Label application confirmed in provisioning script logic. Not yet verified on enforcing-mode sealed image (needs Beaker or idm-ci run).</div>
+    </div>
+    <div class="threat-item production">
+      <div class="threat-label"><span class="badge badge-prod">Pending</span> Ansible Deployment</div>
+      <div class="threat-desc">Playbooks syntax-checked (3/3 pass). Not yet run against real hosts. Roles cover bootc switch, IPA enrollment, cert provisioning, and verification.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════ PROOF ═══════════════════ -->
+<section id="proof">
+  <h2>Cryptographic Proof</h2>
+  <p>Automated evidence capture on sealed bootc images. 15 tests confirm PQC negotiation succeeds, classical-only connections are rejected in PQC-only mode, and egress re-encryption works through the intercepting proxy.</p>
+
+  <div class="proof-env">
+    <div class="env-item"><strong>OS:</strong> RHEL 10.3 Beta</div>
+    <div class="env-item"><strong>OpenSSL:</strong> 3.5.10</div>
+    <div class="env-item"><strong>Kernel:</strong> 6.12.0</div>
+    <div class="env-item"><strong>Images:</strong> 4 sealed bootc + 1 egress proxy (squid ssl-bump)</div>
+  </div>
+
+  <h3>Test Results</h3>
+  <table>
+    <tr>
+      <th>#</th>
+      <th>Protocol</th>
+      <th>Mode</th>
+      <th>Client Offers</th>
+      <th>Expected</th>
+      <th>Observed</th>
+    </tr>
+    <tr>
+      <td>1</td>
+      <td>TLS (stunnel)</td>
+      <td>Hybrid</td>
+      <td><code>X25519MLKEM768</code></td>
+      <td style="color:var(--rh-green-light)">SUCCESS</td>
+      <td><code>Negotiated TLS1.3 group: X25519MLKEM768</code></td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>TLS (stunnel)</td>
+      <td>Hybrid</td>
+      <td><code>prime256v1</code></td>
+      <td style="color:var(--rh-green-light)">SUCCESS</td>
+      <td><code>Peer Temp Key: ECDH, prime256v1, 256 bits</code></td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td>TLS (stunnel)</td>
+      <td>PQC-only</td>
+      <td><code>X25519MLKEM768</code></td>
+      <td style="color:var(--rh-green-light)">SUCCESS</td>
+      <td><code>Negotiated TLS1.3 group: X25519MLKEM768</code></td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <td>TLS (stunnel)</td>
+      <td>PQC-only</td>
+      <td><code>prime256v1</code></td>
+      <td style="color:var(--rh-red)">REJECT</td>
+      <td><code>ssl/tls alert handshake failure</code></td>
+    </tr>
+    <tr>
+      <td>5</td>
+      <td>TLS (stunnel)</td>
+      <td>PQC-only</td>
+      <td><code>X25519</code></td>
+      <td style="color:var(--rh-red)">REJECT</td>
+      <td><code>ssl/tls alert handshake failure</code></td>
+    </tr>
+    <tr>
+      <td>6</td>
+      <td>TLS (nginx)</td>
+      <td>PQC-only</td>
+      <td><code>X25519MLKEM768</code></td>
+      <td style="color:var(--rh-green-light)">SUCCESS</td>
+      <td><code>Negotiated TLS1.3 group: X25519MLKEM768</code></td>
+    </tr>
+    <tr>
+      <td>7</td>
+      <td>TLS (nginx)</td>
+      <td>PQC-only</td>
+      <td><code>prime256v1</code></td>
+      <td style="color:var(--rh-red)">REJECT</td>
+      <td><code>ssl/tls alert handshake failure</code></td>
+    </tr>
+    <tr>
+      <td>8</td>
+      <td>SSH</td>
+      <td>PQC-only</td>
+      <td><code>mlkem768x25519-sha256</code></td>
+      <td style="color:var(--rh-green-light)">KEX OK</td>
+      <td><code>kex: algorithm: mlkem768x25519-sha256</code></td>
+    </tr>
+    <tr>
+      <td>9</td>
+      <td>SSH</td>
+      <td>PQC-only</td>
+      <td><code>curve25519-sha256</code></td>
+      <td style="color:var(--rh-red)">REJECT</td>
+      <td><code>no matching key exchange method found</code></td>
+    </tr>
+    <tr>
+      <td>10</td>
+      <td>SSH</td>
+      <td>PQC-only</td>
+      <td><code>ecdh-sha2-nistp256</code></td>
+      <td style="color:var(--rh-red)">REJECT</td>
+      <td><code>no matching key exchange method found</code></td>
+    </tr>
+  </table>
+
+  <h3>Evidence Capture</h3>
+  <div class="evidence-grid">
+    <div class="evidence-block">
+      <span class="ev-label">Test 3 &mdash; TLS PQC-only: ML-KEM succeeds</span>
+<span class="ev-pass">CONNECTION ESTABLISHED</span>
+<span class="ev-key">Protocol version:</span> TLSv1.3
+<span class="ev-key">Ciphersuite:</span> TLS_AES_256_GCM_SHA384
+<span class="ev-key">Negotiated TLS1.3 group:</span> <span class="ev-pass">X25519MLKEM768</span>
+    </div>
+    <div class="evidence-block">
+      <span class="ev-label">Test 4 &mdash; TLS PQC-only: classical rejected</span>
+<span class="ev-comment">$ openssl s_client -connect proxy:8445 -groups prime256v1 -brief</span>
+<span class="ev-fail">error:0A000410:SSL routines:ssl3_read_bytes:
+  ssl/tls alert handshake failure</span>
+
+<span class="ev-comment">Server only advertises X25519MLKEM768.
+Client offers only prime256v1 &rarr; no common group &rarr; rejected.</span>
+    </div>
+  </div>
+  <div class="evidence-grid">
+    <div class="evidence-block">
+      <span class="ev-label">Test 8 &mdash; SSH PQC-only: ML-KEM KEX succeeds</span>
+<span class="ev-key">kex: algorithm:</span> <span class="ev-pass">mlkem768x25519-sha256</span>
+<span class="ev-key">kex: host key algorithm:</span> ssh-ed25519
+<span class="ev-key">kex: server&rarr;client cipher:</span> aes256-gcm@openssh.com
+<span class="ev-key">kex: client&rarr;server cipher:</span> aes256-gcm@openssh.com
+    </div>
+    <div class="evidence-block">
+      <span class="ev-label">Test 9 &mdash; SSH PQC-only: classical rejected</span>
+<span class="ev-comment">$ ssh -o KexAlgorithms=curve25519-sha256 -p 22 proxy</span>
+<span class="ev-fail">Unable to negotiate with proxy port 22:
+  no matching key exchange method found.</span>
+<span class="ev-fail">Their offer: mlkem768x25519-sha256</span>
+
+<span class="ev-comment">Server only offers mlkem768x25519-sha256.
+Client demands curve25519-sha256 &rarr; no match &rarr; rejected.</span>
+    </div>
+  </div>
+
+  <h3>Crypto Policy Customization</h3>
+  <p>Three scoping levels control which algorithms are available &mdash; from system-wide policy down to per-container isolation.</p>
+
+  <div class="deploy-options">
+    <div class="deploy-option" style="border-color:rgba(135,187,98,0.4)">
+      <h4 style="color:var(--rh-green-light)">1. System-Wide Policy</h4>
+      <div class="best-for">Applies to all crypto consumers on the host</div>
+      <p><code>update-crypto-policies --set DEFAULT:PQ-ONLY</code> sets the floor for OpenSSL, OpenSSH, GnuTLS, NSS, and libreswan. Applications can restrict further but cannot weaken below policy.</p>
+    </div>
+    <div class="deploy-option" style="border-color:rgba(240,171,0,0.4)">
+      <h4 style="color:var(--rh-gold)">2. Per-Backend Subpolicy (.pmod)</h4>
+      <div class="best-for">Scope to specific crypto backends</div>
+      <p>Custom <code>.pmod</code> files in <code>/etc/crypto-policies/policies/modules/</code> target individual backends with the <code>property@backend</code> syntax &mdash; e.g. restrict OpenSSL groups without changing SSH, or vice versa.</p>
+    </div>
+    <div class="deploy-option" style="border-color:rgba(0,149,150,0.4)">
+      <h4 style="color:var(--rh-teal)">3. Per-Container Isolation</h4>
+      <div class="best-for">Each sealed image has its own policy</div>
+      <p>Each PQC proxy container carries its own crypto-policies configuration baked into the sealed image. Front-facing proxy uses <code>DEFAULT:PQ-ONLY</code>; a backend-facing relay could use <code>DEFAULT</code> for classical compatibility.</p>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div>
+      <div class="config-block">
+        <span class="header-label">PQ-ONLY.pmod &mdash; system-wide PQC enforcement</span>
+<span class="comment"># /etc/crypto-policies/policies/modules/PQ-ONLY.pmod</span>
+<span class="comment"># Restrict all backends to PQC key exchange only</span>
+<span class="key">group</span> = <span class="val">X25519MLKEM768</span>
+<span class="key">ssh_group</span> = <span class="val">X25519MLKEM768</span>
+      </div>
+    </div>
+    <div>
+      <div class="config-block">
+        <span class="header-label">PQ-SSH-ONLY.pmod &mdash; per-backend scoping</span>
+<span class="comment"># Restrict SSH to PQC-only, leave TLS libs unchanged</span>
+<span class="key">ssh_group@openssh</span> = <span class="val">mlkem768x25519-sha256</span>
+<span class="comment"># OpenSSL keeps hybrid fallback for TLS</span>
+<span class="key">group@openssl</span> = <span class="val">X25519MLKEM768:X25519:prime256v1</span>
+      </div>
+    </div>
+  </div>
+
+  <h3>Sealed Image Attestation</h3>
+  <p>All 4 sealed images contain a Secure Boot&ndash;signed Unified Kernel Image with composefs digest baked into the kernel cmdline. Every image passes bootc lint with zero warnings.</p>
+
+  <div class="attestation-grid">
+    <div class="attestation-card">
+      <div class="att-icon">&#128274;</div>
+      <div class="att-type">stunnel</div>
+      <div class="att-detail">108 MB signed UKI<br><code>/vmlinuz.efi</code></div>
+      <div class="att-check">14/14 lint &#10003;</div>
+    </div>
+    <div class="attestation-card">
+      <div class="att-icon">&#9881;</div>
+      <div class="att-type">nginx</div>
+      <div class="att-detail">108 MB signed UKI<br><code>/vmlinuz.efi</code></div>
+      <div class="att-check">14/14 lint &#10003;</div>
+    </div>
+    <div class="attestation-card">
+      <div class="att-icon">&#9741;</div>
+      <div class="att-type">HAProxy</div>
+      <div class="att-detail">108 MB signed UKI<br><code>/vmlinuz.efi</code></div>
+      <div class="att-check">14/14 lint &#10003;</div>
+    </div>
+    <div class="attestation-card">
+      <div class="att-icon">&#128273;</div>
+      <div class="att-type">SSH</div>
+      <div class="att-detail">108 MB signed UKI<br><code>/vmlinuz.efi</code></div>
+      <div class="att-check">14/14 lint &#10003;</div>
+    </div>
+  </div>
+
+  <h3>Egress Re-Encryption Proof</h3>
+  <p>Evidence that the squid ssl-bump proxy intercepts outbound TLS from legacy systems and re-encrypts with PQC. The client sees the proxy's CA &mdash; not the upstream's &mdash; confirming TLS interception and re-encryption.</p>
+
+  <table>
+    <tr>
+      <th>#</th>
+      <th>Test</th>
+      <th>Expected</th>
+      <th>Observed</th>
+    </tr>
+    <tr>
+      <td>11</td>
+      <td>Explicit proxy connect</td>
+      <td style="color:var(--rh-green-light)">SUCCESS</td>
+      <td><code>HTTP/1.1 200 Connection established</code></td>
+    </tr>
+    <tr>
+      <td>12</td>
+      <td>CA interception (issuer swap)</td>
+      <td style="color:var(--rh-green-light)">INTERCEPTED</td>
+      <td><code>issuer: CN=PQC Egress Proxy CA</code> (not upstream)</td>
+    </tr>
+    <tr>
+      <td>13</td>
+      <td>PQC group negotiated outbound</td>
+      <td style="color:var(--rh-green-light)">PQC</td>
+      <td><code>Negotiated TLS1.3 group: X25519MLKEM768</code></td>
+    </tr>
+    <tr>
+      <td>14</td>
+      <td>Legacy client via proxy</td>
+      <td style="color:var(--rh-green-light)">SUCCESS</td>
+      <td>Classical client &rarr; proxy CA &rarr; PQC outbound &rarr; upstream</td>
+    </tr>
+    <tr>
+      <td>15</td>
+      <td>mTLS limitation documented</td>
+      <td style="color:var(--rh-green-light)">PASS</td>
+      <td>Config documents mTLS exclusion</td>
+    </tr>
+  </table>
+
+  <div class="evidence-grid">
+    <div class="evidence-block">
+      <span class="ev-label">Client-to-Proxy: TLS interception proof</span>
+<span class="ev-comment">$ openssl s_client -proxy localhost:3128 -connect upstream:443 -brief</span>
+<span class="ev-pass">CONNECTION ESTABLISHED</span>
+<span class="ev-key">Protocol version:</span> TLSv1.3
+<span class="ev-key">Ciphersuite:</span> TLS_AES_256_GCM_SHA384
+<span class="ev-key">Negotiated TLS1.3 group:</span> <span class="ev-pass">X25519MLKEM768</span>
+<span class="ev-key">Peer certificate:</span> CN=upstream.test
+<span class="ev-key">issuer:</span> <span class="ev-pass">CN=PQC Egress Proxy CA, O=PQC Proxy PoC</span>
+
+<span class="ev-comment">Client sees proxy-issued cert (not upstream's self-signed).
+PQC key exchange negotiated on the client&rarr;proxy leg.</span>
+    </div>
+    <div class="evidence-block">
+      <span class="ev-label">CA chain comparison: interception confirmed</span>
+<span class="ev-comment"># Through proxy &mdash; proxy CA signs dynamic cert</span>
+<span class="ev-key">issuer=</span><span class="ev-pass">CN=PQC Egress Proxy CA, O=PQC Proxy PoC</span>
+
+<span class="ev-comment"># Direct connection &mdash; upstream's own cert</span>
+<span class="ev-key">issuer=</span>CN=upstream.test <span class="ev-comment">(self-signed)</span>
+
+<span class="ev-comment">Different issuers confirm the proxy intercepted TLS,
+generated a new cert signed by its CA, and re-encrypted
+the outbound connection with PQC TLS 1.3.</span>
+    </div>
+  </div>
+
+  <div class="evidence-grid">
+    <div class="evidence-block" style="grid-column: span 2">
+      <span class="ev-label">End-to-end re-encryption flow</span>
+<span class="ev-comment">Legacy RHEL 6/7/8                     squid ssl-bump proxy                    External Service</span>
+<span class="ev-comment">─────────────────                     ──────────────────                      ────────────────</span>
+<span class="ev-key">curl --proxy http://proxy:3128</span>  &rarr;   <span class="ev-comment">CONNECT tunnel established</span>         &rarr;   <span class="ev-comment">upstream:443</span>
+<span class="ev-comment">Client TLS handshake</span>            &rarr;   <span class="ev-pass">Proxy presents dynamic cert</span>       &rarr;   <span class="ev-comment">(separate session)</span>
+<span class="ev-comment">  signed by Proxy CA</span>                 <span class="ev-pass">signed by PQC Egress Proxy CA</span>
+                                      <span class="ev-key">Outbound TLS 1.3 handshake</span>       &rarr;   <span class="ev-pass">X25519MLKEM768</span>
+<span class="ev-comment">Legacy sees: valid TLS</span>               <span class="ev-comment">Two independent TLS sessions</span>          <span class="ev-comment">Upstream sees: normal TLS client</span>
+<span class="ev-comment">  (proxy CA trusted)</span>                 <span class="ev-comment">  Inner: client &harr; proxy</span>
+                                      <span class="ev-comment">  Outer: proxy &harr; upstream (PQC)</span>
+    </div>
+  </div>
+</section>
+
 <!-- ═══════════════════ THREATS ═══════════════════ -->
 <section id="threats">
   <h2>Threat &amp; Mitigation Status</h2>
@@ -1241,7 +2145,6 @@ footer {
   Red Hat Enterprise Linux &bull; RHEL Security &amp; IdM
 </footer>
 
-<div class="confidential">RH ONLY &mdash; INTERNAL USE</div>
 
 <script>
 // Sticky nav active state

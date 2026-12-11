@@ -1,0 +1,19 @@
+- name: "Build {{ image_type }} sealed image"
+  ansible.builtin.command:
+    cmd: >-
+      podman build
+      --cap-add SYS_ADMIN
+      --secret id=secureboot_key,src={{ pqc_build_sb_key }}
+      --secret id=secureboot_cert,src={{ pqc_build_sb_cert }}
+      --build-arg IMAGE_TYPE={{ image_type }}
+      --build-arg BASE_REGISTRY={{ pqc_build_registry }}
+      -t {{ pqc_build_registry }}/{{ image_type }}-pqc-sealed:{{ pqc_build_tag }}
+      -f {{ pqc_build_containerfile_dir }}/Containerfile.sealed
+      {{ pqc_build_containerfile_dir }}
+  register: sealed_build_result
+  changed_when: sealed_build_result.rc == 0
+
+- name: "Verify {{ image_type }} sealed image built"
+  ansible.builtin.assert:
+    that: sealed_build_result.rc == 0
+    fail_msg: "Failed to build {{ image_type }} sealed image: {{ sealed_build_result.stderr }}"

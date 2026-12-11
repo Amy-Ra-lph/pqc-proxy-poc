@@ -1,0 +1,64 @@
+- name: "Quick test: build one image type and verify locally"
+  hosts: localhost
+  connection: local
+  become: true
+  vars:
+    pqc_build_image_types:
+      - "{{ image_type | default('stunnel') }}"
+    pqc_build_sealed: false
+    pqc_build_base_image: "{{ base_image | default('quay.io/centos-bootc/centos-bootc:stream10') }}"
+  tasks:
+    - name: Generate SB keys
+      ansible.builtin.command:
+        cmd: bash {{ playbook_dir }}/../generate-keys.sh
+        creates: "{{ playbook_dir }}/../keys/db.key"
+
+    - name: Build base image
+      ansible.builtin.command:
+        cmd: >-
+          podman build
+          --build-arg BASE_IMAGE={{ pqc_build_base_image }}
+          --build-arg IMAGE_TYPE={{ item }}
+          --build-arg EXTRA_PACKAGES={{ pqc_image_packages[item] }}
+          -t localhost/{{ item }}-pqc-base:latest
+          -f {{ playbook_dir }}/../Containerfile.base
+          {{ playbook_dir }}/../
+      loop: "{{ pqc_build_image_types }}"
+      vars:
+        pqc_image_packages:
+          stunnel: stunnel
+          nginx: nginx
+          haproxy: haproxy
+          ssh: openssh-server
+      register: build_result
+
+    - name: Show build result
+      ansible.builtin.debug:
+        msg: "Built: localhost/{{ item.item }}-pqc-base:latest"
+      loop: "{{ build_result.results }}"
+      when: item.rc == 0
+
+    - name: Lint base image
+      ansible.builtin.command:
+        cmd: >-
+          podman run --rm localhost/{{ item }}-pqc-base:latest
+          bootc container lint
+      loop: "{{ pqc_build_image_types }}"
+      register: lint_result
+      failed_when: false
+
+    - name: Show lint warnings
+      ansible.builtin.debug:
+        msg: "{{ item.stdout_lines | default([]) }}"
+      loop: "{{ lint_result.results }}"
+      when: item.rc != 0
+
+    - name: Show image inventory
+      ansible.builtin.command:
+        cmd: podman images --filter reference=*pqc* --format "table {{ '{{' }}.Repository{{ '}}' }}:{{ '{{' }}.Tag{{ '}}' }}\t{{ '{{' }}.Size{{ '}}' }}\t{{ '{{' }}.Created{{ '}}' }}"
+      register: images
+      changed_when: false
+
+    - name: Display images
+      ansible.builtin.debug:
+        msg: "{{ images.stdout }}"

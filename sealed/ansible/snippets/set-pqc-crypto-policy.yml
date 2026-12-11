@@ -1,0 +1,30 @@
+# Reusable snippet: set system crypto policy to PQC-enabled
+# Variables: crypto_policy (default "DEFAULT:PQ"), fips_hybrid (default false)
+#
+# Usage:
+#   - ansible.builtin.include_tasks: snippets/set-pqc-crypto-policy.yml
+#   - ansible.builtin.include_tasks: snippets/set-pqc-crypto-policy.yml
+#     vars:
+#       fips_hybrid: true
+
+- name: Get current crypto policy
+  ansible.builtin.command: update-crypto-policies --show
+  register: _current_policy
+  changed_when: false
+
+- name: Set crypto policy
+  ansible.builtin.command: >-
+    update-crypto-policies --set {{ 'FIPS:PQ-HYBRID' if (fips_hybrid | default(false) | bool) else (crypto_policy | default('DEFAULT:PQ')) }}
+  when: >-
+    _current_policy.stdout | trim != ('FIPS:PQ-HYBRID' if (fips_hybrid | default(false) | bool) else (crypto_policy | default('DEFAULT:PQ')))
+  register: _policy_set
+  changed_when: _policy_set.rc == 0
+
+- name: Verify policy applied
+  ansible.builtin.command: update-crypto-policies --show
+  register: _final_policy
+  changed_when: false
+
+- name: Report
+  ansible.builtin.debug:
+    msg: "Crypto policy: {{ _final_policy.stdout | trim }}"

@@ -1,0 +1,23 @@
+- name: Check service is running
+  ansible.builtin.include_tasks: check-service.yml
+  when: pqc_verify_check_service | bool
+
+- name: Check certificates
+  ansible.builtin.include_tasks: check-certs.yml
+  when: pqc_verify_check_certs | bool
+
+- name: Verify PQC TLS negotiation
+  ansible.builtin.include_tasks: check-pqc-tls.yml
+  when:
+    - pqc_verify_check_pqc_negotiation | bool
+    - pqc_verify_image_type != 'ssh'
+
+- name: Verify PQC SSH negotiation
+  ansible.builtin.include_tasks: check-pqc-ssh.yml
+  when:
+    - pqc_verify_check_pqc_negotiation | bool
+    - pqc_verify_image_type == 'ssh'
+
+- name: Check composefs sealing
+  ansible.builtin.include_tasks: check-composefs.yml
+  when: pqc_verify_check_composefs | bool

@@ -1,0 +1,33 @@
+- name: Test SSH PQC key exchange
+  ansible.builtin.command:
+    cmd: >-
+      ssh -v -o StrictHostKeyChecking=no -o BatchMode=yes
+      -o KexAlgorithms=mlkem768x25519-sha256
+      -p {{ pqc_verify_ssh_port }}
+      {{ pqc_verify_target_host }} true
+  register: ssh_result
+  failed_when: false
+  timeout: 10
+
+- name: Assert ML-KEM key exchange
+  ansible.builtin.assert:
+    that: "'mlkem768x25519' in ssh_result.stderr"
+    fail_msg: >-
+      ML-KEM key exchange not negotiated.
+      stderr: {{ ssh_result.stderr[:300] }}
+
+- name: Test classical SSH fallback
+  ansible.builtin.command:
+    cmd: >-
+      ssh -v -o StrictHostKeyChecking=no -o BatchMode=yes
+      -o KexAlgorithms=curve25519-sha256
+      -p {{ pqc_verify_ssh_port }}
+      {{ pqc_verify_target_host }} true
+  register: ssh_fallback
+  failed_when: false
+  timeout: 10
+
+- name: Assert classical SSH fallback works
+  ansible.builtin.assert:
+    that: "'curve25519-sha256' in ssh_fallback.stderr"
+    fail_msg: "Classical SSH fallback failed"

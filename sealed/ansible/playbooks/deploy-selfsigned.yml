@@ -1,0 +1,6 @@
+- hosts: pqc_proxies
+  become: true
+  roles:
+    - role: pqc_sealed_deploy
+      vars:
+        pqc_cert_mode: selfsigned

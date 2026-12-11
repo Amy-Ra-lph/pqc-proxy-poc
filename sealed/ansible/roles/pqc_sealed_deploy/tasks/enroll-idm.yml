@@ -1,0 +1,17 @@
+- name: Check if already enrolled in IdM
+  ansible.builtin.command: ipa env
+  register: ipa_check
+  changed_when: false
+  failed_when: false
+
+- name: Enroll in IdM
+  ansible.builtin.command: >
+    ipa-client-install
+    --server={{ pqc_idm_server }}
+    --domain={{ pqc_idm_domain }}
+    --realm={{ pqc_idm_realm }}
+    --password={{ pqc_idm_otp }}
+    --unattended
+    --mkhomedir
+  when: ipa_check.rc != 0
+  no_log: true

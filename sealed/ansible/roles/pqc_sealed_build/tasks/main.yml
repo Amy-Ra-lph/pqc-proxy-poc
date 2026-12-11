@@ -1,0 +1,20 @@
+- name: Generate Secure Boot test keys
+  ansible.builtin.include_tasks: generate-keys.yml
+  when: pqc_build_generate_sb_keys | bool
+
+- name: Build base images
+  ansible.builtin.include_tasks: build-base.yml
+  loop: "{{ pqc_build_image_types }}"
+  loop_control:
+    loop_var: image_type
+
+- name: Build sealed images
+  ansible.builtin.include_tasks: build-sealed.yml
+  loop: "{{ pqc_build_image_types }}"
+  loop_control:
+    loop_var: image_type
+  when: pqc_build_sealed | bool
+
+- name: Push images to registry
+  ansible.builtin.include_tasks: push-images.yml
+  when: pqc_build_push | bool

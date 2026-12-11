@@ -1,0 +1,13 @@
+- name: Determine service name
+  ansible.builtin.set_fact:
+    _pqc_service: "{{ 'sshd' if pqc_verify_image_type == 'ssh' else pqc_verify_image_type }}"
+
+- name: Check service is active
+  ansible.builtin.systemd:
+    name: "{{ _pqc_service }}"
+  register: svc_status
+
+- name: Assert service running
+  ansible.builtin.assert:
+    that: svc_status.status.ActiveState == 'active'
+    fail_msg: "{{ _pqc_service }} is not running: {{ svc_status.status.ActiveState }}"

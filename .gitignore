@@ -4,3 +4,5 @@ docs/superpowers/
 plan.json
 *.pptx
 qa/
+sealed/keys/*.key
+sealed/keys/*.crt

@@ -1,0 +1,16 @@
+- name: Fetch CA certificate from CA host
+  ansible.builtin.fetch:
+    src: /etc/pqc-selfsigned-ca/ca.crt
+    dest: /tmp/pqc-selfsigned-ca.crt
+    flat: true
+  delegate_to: "{{ ca_host }}"
+
+- name: Copy CA certificate to trust anchors
+  ansible.builtin.copy:
+    src: /tmp/pqc-selfsigned-ca.crt
+    dest: /etc/pki/ca-trust/source/anchors/pqc-selfsigned-ca.crt
+    mode: "0644"
+
+- name: Update CA trust
+  ansible.builtin.command: update-ca-trust
+  changed_when: true

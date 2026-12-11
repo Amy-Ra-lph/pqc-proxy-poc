@@ -1,0 +1,17 @@
+- hosts: pqc_ca
+  become: true
+  roles:
+    - role: pqc_sealed_selfsigned
+      vars:
+        generate_ca: true
+
+- hosts: pqc_proxies
+  become: true
+  roles:
+    - role: pqc_sealed_selfsigned
+      vars:
+        distribute_ca: true
+        ca_host: "{{ groups['pqc_ca'][0] }}"
+    - role: pqc_sealed_deploy
+      vars:
+        pqc_cert_mode: selfsigned

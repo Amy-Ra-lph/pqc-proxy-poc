@@ -1,0 +1,27 @@
+pqc_build_base_image: "registry.redhat.io/rhel10/rhel-bootc:10.3"
+pqc_build_image_types:
+  - stunnel
+  - nginx
+  - haproxy
+  - ssh
+pqc_build_registry: "localhost"
+pqc_build_tag: "latest"
+pqc_build_sealed: true
+pqc_build_sb_key: "{{ playbook_dir }}/../keys/db.key"
+pqc_build_sb_cert: "{{ playbook_dir }}/../keys/db.crt"
+pqc_build_generate_sb_keys: true
+pqc_build_push: false
+pqc_build_push_registry: ""
+pqc_build_containerfile_dir: "{{ playbook_dir }}/../"
+
+pqc_image_packages:
+  stunnel: stunnel
+  nginx: nginx
+  haproxy: haproxy
+  ssh: openssh-server
+
+pqc_image_services:
+  stunnel: stunnel
+  nginx: nginx
+  haproxy: haproxy
+  ssh: sshd

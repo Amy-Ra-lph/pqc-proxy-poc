@@ -1,0 +1,7 @@
+- name: Verify PQC proxy deployment
+  hosts: pqc_proxies
+  become: true
+  roles:
+    - role: pqc_sealed_verify
+      vars:
+        pqc_verify_image_type: "{{ pqc_image_type | default('stunnel') }}"
