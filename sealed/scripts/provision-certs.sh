@@ -126,8 +126,22 @@ provision_tls_idm() {
     ipa-getcert request \
         -f "$cert" -k "$key" \
         -K "$spn" -N "CN=${FQDN}" -D "$FQDN"
-    timeout 120 ipa-getcert list -w -f "$cert" \
-        || die "certmonger did not issue cert within 120s"
+    # RHEL 10.3 certmonger dropped `-w` from `list` — poll for MONITORING
+    # instead (90x2s ceiling, request state dumped for log diagnosis)
+    for i in $(seq 1 90); do
+        _state=$(ipa-getcert list -f "$cert" 2>/dev/null)
+        grep -q 'status: MONITORING' <<<"$_state" && break
+        if (( i % 15 == 0 )); then
+            log "cert wait ${i}x2s, request state:"
+            sed -n '1,12p' <<<"$_state" | sed 's/^/    /'
+        fi
+        sleep 2
+    done
+    if ! ipa-getcert list -f "$cert" 2>/dev/null | grep -q 'status: MONITORING'; then
+        log "FINAL certmonger request state (verbose):"
+        ipa-getcert list -v -f "$cert" 2>&1 | sed 's/^/    /'
+        die "certmonger did not issue cert within 180s"
+    fi
     chmod 600 "$key"
     chmod 644 "$cert"
 
