@@ -86,6 +86,22 @@ else
 fi
 ipa group-add-member pqc-test-users --users="$TEST_USER" >/dev/null 2>&1 || true
 
+# Admin `ipa passwd` resets mark the password EXPIRED (change-at-next-logon)
+# — E2E-02a kinit died with "Attempting password change" (build #17748).
+# Complete the one-time change NOW: current pw, then new pw twice (same value),
+# then drop the credential. Must run AFTER all admin-cache-dependent ipa calls
+# above (kerberos cache belongs to the test user until kdestroy).
+complete_pw_change() {
+    local principal="$1" pw="$2"
+    printf '%s\n%s\n%s\n' "${pw}" "${pw}" "${pw}" \
+        | kinit "${principal}@${REALM}" >/dev/null 2>&1 \
+        && log "password change completed for ${principal}" \
+        || log "WARN: one-time change did not complete for ${principal}"
+    kdestroy 2>/dev/null || true
+}
+complete_pw_change "$TEST_USER" "$TEST_USER_PW"
+complete_pw_change bob "Secret123"
+
 # --- stunnel server certificate (consumed by setup-stunnel-server.sh) ------
 ensure_cert_dir /etc/stunnel/certs
 ensure_cert_dir /etc/stunnel/private
