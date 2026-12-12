@@ -148,6 +148,10 @@ if [[ "$MODE" == "strict" ]]; then
     install -d -m 755 /etc/stunnel
     cat > /etc/stunnel/idm-pqc-client.conf <<EOF
 ; client-mode accept sides are PLAIN TCP; the proxy terminates classical TLS
+; foreground=yes: without it stunnel daemonizes, ExecStart exits, and systemd
+; reaps the cgroup — no listener ever binds (build #17735).
+foreground = yes
+
 [kdc-strict]
 client = yes
 accept  = 127.0.0.1:${CLIENT_KDC_LOCAL}
