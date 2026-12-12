@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Summit 2027 PQC Demo Walkthrough</title>
+<style>
+:root {
+  --rh-red: #EE0000;
+  --rh-red-dark: #A30000;
+  --rh-dark: #151515;
+  --rh-dark-2: #1F1F1F;
+  --rh-dark-3: #292929;
+  --rh-gray: #6A6E73;
+  --rh-light: #F0F0F0;
+  --rh-white: #FFFFFF;
+  --rh-blue: #0066CC;
+  --rh-teal: #009596;
+  --rh-gold: #F0AB00;
+  --rh-green: #3E8635;
+  --rh-purple: #6753AC;
+  --term-bg: #0D1117;
+  --term-green: #3FB950;
+  --term-blue: #58A6FF;
+  --term-yellow: #D29922;
+  --term-red: #F85149;
+  --term-gray: #8B949E;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'Red Hat Display', 'Segoe UI', system-ui, sans-serif;
+  background: var(--rh-dark);
+  color: var(--rh-white);
+  overflow: hidden;
+  height: 100vh;
+}
+
+.container {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Top bar */
+.topbar {
+  background: var(--rh-dark-2);
+  border-bottom: 2px solid var(--rh-red);
+  padding: 12px 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.rh-logo {
+  width: 28px; height: 28px;
+  background: var(--rh-red);
+  clip-path: polygon(20% 0%, 80% 0%, 100% 50%, 80% 100%, 20% 100%, 0% 50%);
+}
+
+.topbar h1 {
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+}
+
+.topbar .classification {
+  font-size: 11px;
+  background: var(--rh-gold);
+  color: var(--rh-dark);
+  padding: 2px 8px;
+  border-radius: 2px;
+  font-weight: 600;
+}
+
+/* Act tabs */
+.act-tabs {
+  background: var(--rh-dark-2);
+  display: flex;
+  padding: 0 32px;
+  gap: 0;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--rh-dark-3);
+}
+
+.act-tab {
+  padding: 12px 24px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--rh-gray);
+  border-bottom: 3px solid transparent;
+  transition: all 0.2s;
+  user-select: none;
+}
+
+.act-tab:hover { color: var(--rh-light); }
+.act-tab.active {
+  color: var(--rh-white);
+  border-bottom-color: var(--rh-red);
+}
+
+.act-tab .tab-num {
+  display: inline-block;
+  width: 20px; height: 20px;
+  line-height: 20px;
+  text-align: center;
+  border-radius: 50%;
+  background: var(--rh-dark-3);
+  font-size: 11px;
+  margin-right: 8px;
+}
+
+.act-tab.active .tab-num { background: var(--rh-red); }
+
+/* Main content area */
+.main {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+}
+
+/* Left: diagram area */
+.diagram-area {
+  flex: 1;
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.step-title {
+  font-size: 22px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.step-subtitle {
+  font-size: 14px;
+  color: var(--rh-gray);
+  margin-bottom: 24px;
+  text-align: center;
+  max-width: 600px;
+}
+
+/* Architecture diagram */
+.arch-diagram {
+  position: relative;
+  width: 560px;
+  height: 380px;
+  margin: 0 auto;
+}
+
+.node {
+  position: absolute;
+  border: 2px solid var(--rh-dark-3);
+  border-radius: 8px;
+  padding: 12px 16px;
+  background: var(--rh-dark-2);
+  text-align: center;
+  transition: all 0.5s ease;
+  opacity: 0.3;
+}
+
+.node.active {
+  opacity: 1;
+  border-color: var(--rh-teal);
+  box-shadow: 0 0 20px rgba(0, 149, 150, 0.2);
+}
+
+.node.highlight {
+  opacity: 1;
+  border-color: var(--rh-red);
+  box-shadow: 0 0 20px rgba(238, 0, 0, 0.3);
+}
+
+.node.complete {
+  opacity: 1;
+  border-color: var(--rh-green);
+}
+
+.node .node-icon {
+  font-size: 24px;
+  margin-bottom: 4px;
+}
+
+.node .node-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.node .node-detail {
+  font-size: 10px;
+  color: var(--rh-gray);
+  margin-top: 2px;
+}
+
+/* Connection lines */
+.conn {
+  position: absolute;
+  background: var(--rh-dark-3);
+  transition: all 0.5s ease;
+  opacity: 0.3;
+}
+
+.conn.active {
+  opacity: 1;
+  background: var(--rh-teal);
+  box-shadow: 0 0 8px rgba(0, 149, 150, 0.4);
+}
+
+.conn.pqc {
+  background: repeating-linear-gradient(90deg, var(--rh-teal), var(--rh-teal) 8px, transparent 8px, transparent 12px);
+}
+
+.conn-label {
+  position: absolute;
+  font-size: 10px;
+  color: var(--rh-teal);
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity 0.5s;
+  white-space: nowrap;
+}
+
+.conn-label.active { opacity: 1; }
+
+/* Right: terminal + record panel */
+.right-panel {
+  width: 440px;
+  background: var(--rh-dark-2);
+  border-left: 1px solid var(--rh-dark-3);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.terminal {
+  flex: 1;
+  background: var(--term-bg);
+  margin: 16px;
+  border-radius: 8px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.terminal-bar {
+  background: #161B22;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid #30363D;
+}
+
+.terminal-dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+}
+
+.terminal-dot.r { background: #F85149; }
+.terminal-dot.y { background: #D29922; }
+.terminal-dot.g { background: #3FB950; }
+
+.terminal-title {
+  font-size: 11px;
+  color: var(--term-gray);
+  margin-left: 8px;
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+}
+
+.terminal-body {
+  flex: 1;
+  padding: 12px 16px;
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+
+.term-prompt { color: var(--term-green); }
+.term-cmd { color: var(--rh-white); }
+.term-output { color: var(--term-gray); }
+.term-highlight { color: var(--term-blue); }
+.term-warn { color: var(--term-yellow); }
+.term-error { color: var(--term-red); }
+.term-success { color: var(--term-green); }
+
+/* Record callout */
+.record-box {
+  margin: 0 16px 16px;
+  background: rgba(240, 171, 0, 0.1);
+  border: 1px solid var(--rh-gold);
+  border-radius: 8px;
+  padding: 12px 16px;
+  flex-shrink: 0;
+}
+
+.record-box h4 {
+  font-size: 12px;
+  color: var(--rh-gold);
+  font-weight: 600;
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.record-box ul {
+  list-style: none;
+  padding: 0;
+}
+
+.record-box li {
+  font-size: 12px;
+  color: var(--rh-light);
+  padding: 2px 0;
+  padding-left: 16px;
+  position: relative;
+}
+
+.record-box li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--rh-gold);
+}
+
+/* Bottom nav */
+.bottom-nav {
+  background: var(--rh-dark-2);
+  border-top: 1px solid var(--rh-dark-3);
+  padding: 12px 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.step-dots {
+  display: flex;
+  gap: 8px;
+}
+
+.step-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--rh-dark-3);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.step-dot.active { background: var(--rh-red); transform: scale(1.3); }
+.step-dot.visited { background: var(--rh-gray); }
+
+.nav-btn {
+  background: none;
+  border: 1px solid var(--rh-gray);
+  color: var(--rh-white);
+  padding: 8px 20px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: all 0.2s;
+}
+
+.nav-btn:hover { border-color: var(--rh-white); }
+.nav-btn.primary { background: var(--rh-red); border-color: var(--rh-red); }
+.nav-btn.primary:hover { background: var(--rh-red-dark); }
+.nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+.step-counter {
+  font-size: 12px;
+  color: var(--rh-gray);
+}
+
+/* Landing page */
+.landing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  text-align: center;
+  padding: 40px;
+}
+
+.landing h2 {
+  font-size: 32px;
+  font-weight: 700;
+  margin-bottom: 16px;
+  line-height: 1.2;
+}
+
+.landing h2 span { color: var(--rh-red); }
+
+.landing p {
+  font-size: 16px;
+  color: var(--rh-gray);
+  max-width: 600px;
+  line-height: 1.6;
+  margin-bottom: 32px;
+}
+
+.three-pillars {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 40px;
+}
+
+.pillar {
+  background: var(--rh-dark-2);
+  border: 1px solid var(--rh-dark-3);
+  border-radius: 8px;
+  padding: 24px;
+  width: 180px;
+  text-align: center;
+  transition: all 0.3s;
+}
+
+.pillar:hover { border-color: var(--rh-teal); transform: translateY(-4px); }
+
+.pillar .pillar-icon { font-size: 32px; margin-bottom: 8px; }
+.pillar h3 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.pillar p { font-size: 12px; color: var(--rh-gray); margin-bottom: 0; }
+
+.pillar.identity { border-top: 3px solid var(--rh-blue); }
+.pillar.integrity { border-top: 3px solid var(--rh-green); }
+.pillar.transit { border-top: 3px solid var(--rh-teal); }
+
+/* Fade transition */
+.fade-enter { animation: fadeIn 0.3s ease forwards; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Pulse animation for active elements */
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 20px rgba(0, 149, 150, 0.2); }
+  50% { box-shadow: 0 0 30px rgba(0, 149, 150, 0.5); }
+}
+
+.node.active { animation: pulse 2s ease infinite; }
+
+/* Data flow animation */
+@keyframes dataflow {
+  0% { background-position: 0 0; }
+  100% { background-position: 24px 0; }
+}
+
+.conn.active.pqc { animation: dataflow 0.8s linear infinite; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="rh-logo"></div>
+      <h1>Summit 2027 PQC &mdash; Demo Walkthrough for TMMs</h1>
+    </div>
+    <span class="classification">RH ONLY</span>
+  </div>
+
+  <div class="act-tabs" id="actTabs">
+    <div class="act-tab active" data-act="0"><span class="tab-num">0</span>Overview</div>
+    <div class="act-tab" data-act="1"><span class="tab-num">1</span>Harvest Now, Decrypt Later</div>
+    <div class="act-tab" data-act="2"><span class="tab-num">2</span>Quantum Forgery</div>
+    <div class="act-tab" data-act="3"><span class="tab-num">3</span>Agent Identity &amp; Trust</div>
+  </div>
+
+  <div class="main" id="mainContent"></div>
+
+  <div class="bottom-nav">
+    <button class="nav-btn" id="prevBtn" onclick="prevStep()">Previous</button>
+    <div class="step-dots" id="stepDots"></div>
+    <span class="step-counter" id="stepCounter"></span>
+    <button class="nav-btn primary" id="nextBtn" onclick="nextStep()">Next</button>
+  </div>
+</div>
+
+<script>
+const ACTS = [
+  // ACT 0: Overview / Landing
+  {
+    name: 'Overview',
+    steps: [
+      {
+        type: 'landing'
+      }
+    ]
+  },
+  // ACT 1: Harvest Now, Decrypt Later
+  {
+    name: 'HNDL',
+    steps: [
+      {
+        title: 'The Threat: Harvest Now, Decrypt Later',
+        subtitle: 'An adversary records encrypted traffic today, waits for quantum computers, decrypts it later. The PQC gateway is a sealed bootc VM — trusted from build to boot. ML-KEM key exchange makes the recorded session useless.',
+        nodes: [
+          { id: 'client', x: 20, y: 140, icon: '\u{1F4BB}', label: 'Client', detail: 'curl / browser', state: 'active' },
+          { id: 'gateway', x: 220, y: 140, icon: '\u{1F6E1}', label: 'PQC Gateway', detail: 'Sealed bootc VM', state: 'highlight' },
+          { id: 'app', x: 420, y: 140, icon: '\u{2699}', label: 'Application', detail: 'Backend service', state: 'active' },
+          { id: 'adversary', x: 220, y: 20, icon: '\u{1F441}', label: 'Adversary', detail: 'Recording traffic', state: '' }
+        ],
+        conns: [
+          { x1: 140, y1: 170, w: 80, label: 'TLS 1.3 + ML-KEM', active: true, pqc: true },
+          { x1: 340, y1: 170, w: 80, label: 'Internal', active: false }
+        ],
+        terminal: {
+          title: 'gateway.lab.example.com',
+          lines: [
+            { type: 'prompt', text: '$ ' },
+            { type: 'cmd', text: 'openssl s_client -connect gateway:443 -groups X25519MLKEM768' },
+            { type: 'output', text: '\nConnected to gateway.lab.example.com:443' },
+            { type: 'highlight', text: '\nNew, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384' },
+            { type: 'highlight', text: '\nServer Temp Key: X25519MLKEM768, 1217 bits' },
+            { type: 'success', text: '\n    Verify return code: 0 (ok)' },
+            { type: 'output', text: '\n---' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'curl -v https://gateway:443/api/health' },
+            { type: 'success', text: '\n< HTTP/2 200' },
+            { type: 'output', text: '\n{"status":"ok","pqc":"X25519MLKEM768"}' }
+          ]
+        },
+        record: [
+          'Screenshot: TLS handshake showing X25519MLKEM768 group',
+          'Screenshot: Successful application response through PQC tunnel',
+          'Screenshot: Client without ML-KEM support — connection refused (policy boundary)',
+          'Capture exact versions: OpenSSL, Service Mesh operator, gateway image'
+        ]
+      },
+      {
+        title: 'What TMMs Build: HNDL Demo',
+        subtitle: 'A before/after comparison. Baseline TLS, then PQC-enabled TLS, then policy enforcement. Gateway is a sealed bootc VM — the security boundary itself is tamper-evident.',
+        nodes: [
+          { id: 'client', x: 20, y: 60, icon: '\u{1F4BB}', label: 'Client', detail: 'ML-KEM capable', state: 'active' },
+          { id: 'gateway', x: 220, y: 60, icon: '\u{1F6E1}', label: 'PQC Gateway', detail: 'Sealed bootc VM', state: 'complete' },
+          { id: 'app', x: 420, y: 60, icon: '\u{2699}', label: 'Application', detail: 'Backend', state: 'complete' },
+          { id: 'oldclient', x: 20, y: 220, icon: '\u{1F4BB}', label: 'Legacy Client', detail: 'No ML-KEM', state: '' },
+          { id: 'gateway2', x: 220, y: 220, icon: '⛔', label: 'PQC Gateway', detail: 'Policy: reject', state: 'highlight' }
+        ],
+        conns: [
+          { x1: 140, y1: 90, w: 80, label: 'ML-KEM ✓', active: true, pqc: true },
+          { x1: 340, y1: 90, w: 80, label: '', active: true },
+          { x1: 140, y1: 250, w: 80, label: 'Rejected ✗', active: false }
+        ],
+        terminal: {
+          title: 'Recording script',
+          lines: [
+            { type: 'warn', text: '# SCENE 1: Baseline (20s)' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'openssl s_client -connect gateway:443' },
+            { type: 'output', text: '\nServer Temp Key: X25519, 253 bits' },
+            { type: 'output', text: '\n# Standard ECDH — vulnerable to future quantum' },
+            { type: 'warn', text: '\n\n# SCENE 2: PQC enabled (70s)' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'oc apply -f gateway-pqc-policy.yaml' },
+            { type: 'success', text: '\ngateway.networking.istio.io/pqc-gateway configured' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'openssl s_client -connect gateway:443 -groups X25519MLKEM768' },
+            { type: 'highlight', text: '\nServer Temp Key: X25519MLKEM768, 1217 bits' },
+            { type: 'success', text: '\n# Quantum-safe — recorded traffic is useless' },
+            { type: 'warn', text: '\n\n# SCENE 3: Policy boundary (20s)' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'openssl s_client -connect gateway:443 -groups P-256' },
+            { type: 'error', text: '\nssl_handshake: no suitable key share' },
+            { type: 'output', text: '\n# Non-PQC clients rejected by policy' }
+          ]
+        },
+        record: [
+          'GIF/recording: Before (X25519) vs After (X25519MLKEM768) handshake',
+          'Screenshot: Gateway YAML config diff (one-line change)',
+          'GIF: Legacy client rejection — clear error message',
+          'Slide: Path diagram showing what\'s protected and what\'s not'
+        ]
+      }
+    ]
+  },
+  // ACT 2: Quantum Forgery
+  {
+    name: 'Quantum Forgery',
+    steps: [
+      {
+        title: 'The Threat: Quantum Forgery',
+        subtitle: 'A quantum computer could forge classical signatures. ML-DSA-87 signatures are unforgeable even by quantum adversaries.',
+        nodes: [
+          { id: 'builder', x: 20, y: 60, icon: '\u{1F3ED}', label: 'Package Builder', detail: 'RHEL 10.1+', state: 'active' },
+          { id: 'signer', x: 220, y: 60, icon: '\u{1F511}', label: 'Signing Key', detail: 'ML-DSA-87 + Ed448', state: 'highlight' },
+          { id: 'repo', x: 420, y: 60, icon: '\u{1F4E6}', label: 'Package Repo', detail: 'Signed RPM', state: 'active' },
+          { id: 'verifier', x: 220, y: 220, icon: '\u{1F50D}', label: 'Verifier', detail: 'rpm --checksig', state: 'active' },
+          { id: 'attacker', x: 420, y: 220, icon: '⚠', label: 'Tampered RPM', detail: 'Untrusted key', state: '' }
+        ],
+        conns: [
+          { x1: 140, y1: 92, w: 80, label: 'Sign', active: true },
+          { x1: 340, y1: 92, w: 80, label: 'Distribute', active: true },
+          { x1: 280, y1: 145, w: 2, h: 75, label: '', active: false }
+        ],
+        terminal: {
+          title: 'rhel10.lab.example.com',
+          lines: [
+            { type: 'warn', text: '# Generate hybrid PQC signing key' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'sq key generate --cipher-suite="ML-DSA-87+Ed448" \\' },
+            { type: 'cmd', text: '\n    --userid "PQC Demo Signer" --output demo-key.pgp' },
+            { type: 'output', text: '\nKey fingerprint: 8A3F...C291' },
+            { type: 'warn', text: '\n\n# Sign the RPM' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'rpmsign --addsign --signfiles demo-app-1.0-1.el10.x86_64.rpm' },
+            { type: 'success', text: '\ndemo-app-1.0-1.el10.x86_64.rpm:' },
+            { type: 'highlight', text: '\n    Header V4 ML-DSA-87+Ed448 Signature, key ID c291' },
+            { type: 'warn', text: '\n\n# Verify — trusted key' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'rpm --checksig demo-app-1.0-1.el10.x86_64.rpm' },
+            { type: 'success', text: '\ndemo-app-1.0-1.el10.x86_64.rpm: digests signatures OK' }
+          ]
+        },
+        record: [
+          'Screenshot: Key generation showing ML-DSA-87+Ed448 hybrid algorithm',
+          'Screenshot: RPM signature header showing PQC algorithm',
+          'Screenshot: Successful verification with trusted key',
+          'Capture exact versions: RPM, Sequoia-PGP, RHEL'
+        ]
+      },
+      {
+        title: 'What TMMs Build: Forgery Demo',
+        subtitle: 'Authorized package accepted, tampered package rejected. The enforcement is the proof.',
+        nodes: [
+          { id: 'good', x: 40, y: 80, icon: '✅', label: 'Authorized RPM', detail: 'Trusted ML-DSA key', state: 'complete' },
+          { id: 'verifier', x: 240, y: 80, icon: '\u{1F50D}', label: 'RPM Verifier', detail: 'Policy enforced', state: 'active' },
+          { id: 'install1', x: 440, y: 80, icon: '\u{1F4E5}', label: 'Installed', detail: 'Success', state: 'complete' },
+          { id: 'bad', x: 40, y: 230, icon: '❌', label: 'Tampered RPM', detail: 'Untrusted key', state: '' },
+          { id: 'verifier2', x: 240, y: 230, icon: '\u{1F6AB}', label: 'RPM Verifier', detail: 'Policy enforced', state: 'highlight' },
+          { id: 'blocked', x: 440, y: 230, icon: '\u{1F6D1}', label: 'Blocked', detail: 'Rejected', state: '' }
+        ],
+        conns: [
+          { x1: 160, y1: 110, w: 80, label: '✓ Trusted', active: true },
+          { x1: 360, y1: 110, w: 80, label: '', active: true },
+          { x1: 160, y1: 260, w: 80, label: '✗ Untrusted', active: false }
+        ],
+        terminal: {
+          title: 'Recording script',
+          lines: [
+            { type: 'warn', text: '# SCENE 1: Trusted package — accepted (55s)' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'rpm -Kv demo-app-1.0-1.el10.x86_64.rpm' },
+            { type: 'highlight', text: '\n    Header ML-DSA-87+Ed448 Signature, key ID c291: OK' },
+            { type: 'success', text: '\n    MD5 digest: OK' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'dnf install ./demo-app-1.0-1.el10.x86_64.rpm' },
+            { type: 'success', text: '\nInstalled: demo-app-1.0-1.el10.x86_64' },
+            { type: 'warn', text: '\n\n# SCENE 2: Tampered package — rejected (45s)' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'rpm -Kv tampered-app-1.0-1.el10.x86_64.rpm' },
+            { type: 'error', text: '\n    Header ML-DSA-87+Ed448 Signature, key ID f00d: NOTRUSTED' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'dnf install ./tampered-app-1.0-1.el10.x86_64.rpm' },
+            { type: 'error', text: '\nError: GPG check FAILED for tampered-app' },
+            { type: 'error', text: '\nPackage signature could not be verified.' }
+          ]
+        },
+        record: [
+          'GIF: Side-by-side trusted vs untrusted verification',
+          'Screenshot: ML-DSA-87 signature in RPM header detail',
+          'Screenshot: dnf install success vs failure — clear contrast',
+          'Slide: "Same enforcement, quantum-resistant algorithm"'
+        ]
+      }
+    ]
+  },
+  // ACT 3: Agent Identity & Trust (Amy's demo)
+  {
+    name: 'Agent Identity',
+    steps: [
+      {
+        title: 'The Threat: Agent Impersonation',
+        subtitle: 'An unauthorized agent forges credentials and accesses sensitive services. The proxy IS the trust chain — sealed bootc VM, attested by Keylime, enrolled in IdM, serving ML-DSA certs.',
+        nodes: [
+          { id: 'idm', x: 220, y: 10, icon: '\u{1F3DB}', label: 'IdM + RHCS', detail: 'ML-DSA CA', state: 'highlight' },
+          { id: 'sealed1', x: 40, y: 160, icon: '\u{1F512}', label: 'PQC Proxy A', detail: 'Sealed bootc VM', state: 'active' },
+          { id: 'sealed2', x: 400, y: 160, icon: '\u{1F512}', label: 'PQC Proxy B', detail: 'Sealed bootc VM', state: 'active' },
+          { id: 'arbiter', x: 220, y: 280, icon: '\u{1F6E1}', label: 'Arbiter Hub', detail: 'Keylime attestation', state: 'active' },
+          { id: 'rogue', x: 420, y: 280, icon: '\u{1F47E}', label: 'Rogue Agent', detail: 'No attestation', state: '' }
+        ],
+        conns: [
+          { x1: 100, y1: 98, w: 2, h: 62, label: '', active: true },
+          { x1: 460, y1: 98, w: 2, h: 62, label: '', active: true },
+          { x1: 160, y1: 190, w: 240, label: 'ML-KEM Tunnel', active: true, pqc: true }
+        ],
+        terminal: {
+          title: 'Architecture overview',
+          lines: [
+            { type: 'warn', text: '# THREE ROOTS OF TRUST' },
+            { type: 'output', text: '\n' },
+            { type: 'highlight', text: '  IDENTITY   ' },
+            { type: 'output', text: ' IdM (FreeIPA) + RHCS ML-DSA CA' },
+            { type: 'output', text: '\n             Kerberos keytab + PQC certificates' },
+            { type: 'output', text: '\n' },
+            { type: 'highlight', text: '\n  INTEGRITY  ' },
+            { type: 'output', text: ' Arbiter Hub + Keylime' },
+            { type: 'output', text: '\n             Sealed bootc + TPM attestation' },
+            { type: 'output', text: '\n' },
+            { type: 'highlight', text: '\n  TRANSIT    ' },
+            { type: 'output', text: ' PQC Proxy (Sealed bootc VM)' },
+            { type: 'output', text: '\n             ML-KEM stunnel — the proxy IS the trusted node' },
+            { type: 'output', text: '\n' },
+            { type: 'warn', text: '\n# EXISTING ASSETS' },
+            { type: 'success', text: '\n  ✓ 5 PQC proxy images in quay.io/rhel-security/' },
+            { type: 'success', text: '\n  ✓ Arbiter Hub P1-3 on 2 live clusters' },
+            { type: 'success', text: '\n  ✓ RHCS ML-DSA shipped' },
+            { type: 'success', text: '\n  ✓ bootc + SPNEGO working' },
+            { type: 'success', text: '\n  ✓ Sealed image pipeline tested (idm-ci)' }
+          ]
+        },
+        record: [
+          'Slide: Three-pillar architecture diagram (use brief\'s SVG)',
+          'Screenshot: quay.io/rhel-security/ showing 5 images',
+          'Screenshot: Arbiter Hub dashboard with attested nodes',
+          'Note: This demo owns ~3 min of the 12-15 min talk'
+        ]
+      },
+      {
+        title: 'Step 1: Seal the Proxy',
+        subtitle: 'The PQC proxy IS the sealed bootc VM. composefs + fs-verity + UKI + Secure Boot signing. The security boundary itself is tamper-evident from build to boot.',
+        nodes: [
+          { id: 'quay', x: 40, y: 40, icon: '\u{1F4E6}', label: 'Quay.io', detail: 'Base image', state: 'active' },
+          { id: 'seal', x: 220, y: 40, icon: '\u{1F512}', label: 'Seal Pipeline', detail: 'SB keys + UKI', state: 'highlight' },
+          { id: 'sealed', x: 420, y: 40, icon: '\u{1F6E1}', label: 'Sealed Image', detail: 'composefs + fs-verity', state: 'active' },
+          { id: 'vault', x: 220, y: 200, icon: '\u{1F511}', label: 'IdM Vault', detail: 'SB key escrow', state: 'active' },
+          { id: 'node', x: 420, y: 200, icon: '\u{1F5A5}', label: 'Bare Metal', detail: 'UEFI Secure Boot', state: 'active' }
+        ],
+        conns: [
+          { x1: 140, y1: 72, w: 80, label: 'Pull', active: true },
+          { x1: 340, y1: 72, w: 80, label: 'Signed', active: true },
+          { x1: 280, y1: 128, w: 2, h: 72, label: '', active: true },
+          { x1: 480, y1: 128, w: 2, h: 72, label: 'Deploy', active: true }
+        ],
+        terminal: {
+          title: 'build-host.lab.example.com',
+          lines: [
+            { type: 'warn', text: '# Pull base PQC proxy image' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'podman pull quay.io/rhel-security/stunnel-pqc-base:latest' },
+            { type: 'output', text: '\nGetting image source signatures' },
+            { type: 'success', text: '\nWriting manifest to image destination' },
+            { type: 'warn', text: '\n\n# Generate Secure Boot keys (or use org keys)' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: './generate-keys.sh --output /etc/pqc-keys/' },
+            { type: 'output', text: '\nGenerating Platform Key (PK)...' },
+            { type: 'output', text: '\nGenerating Key Exchange Key (KEK)...' },
+            { type: 'output', text: '\nGenerating Signature Database key (db)...' },
+            { type: 'success', text: '\nKeys written to /etc/pqc-keys/' },
+            { type: 'warn', text: '\n\n# Build sealed image with UKI' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'podman build -f sealed/Containerfile.stunnel \\' },
+            { type: 'cmd', text: '\n    --build-arg SECUREBOOT_KEY=/etc/pqc-keys/db.key \\' },
+            { type: 'cmd', text: '\n    -t sealed-stunnel-pqc:latest .' },
+            { type: 'output', text: '\n[1/3] FROM quay.io/rhel-security/stunnel-pqc-base' },
+            { type: 'output', text: '\n[2/3] RUN bootc container lint' },
+            { type: 'output', text: '\n[3/3] RUN generate-uki && sign-uki' },
+            { type: 'success', text: '\nSuccessfully tagged sealed-stunnel-pqc:latest' }
+          ]
+        },
+        record: [
+          'GIF: Pull base image → generate keys → build sealed image',
+          'Screenshot: bootc container lint output (clean)',
+          'Screenshot: UKI signature verification',
+          'Note: Customer uses THEIR keys, not ours'
+        ]
+      },
+      {
+        title: 'Step 2: Attest the Proxy',
+        subtitle: 'Sealed proxy VM boots. Keylime agent starts. Arbiter Hub verifies TPM measurements match the expected sealed proxy image.',
+        nodes: [
+          { id: 'node', x: 40, y: 100, icon: '\u{1F5A5}', label: 'PQC Proxy', detail: 'Sealed + TPM 2.0', state: 'active' },
+          { id: 'keylime', x: 220, y: 100, icon: '\u{1F50D}', label: 'Keylime Agent', detail: 'PCR quotes', state: 'highlight' },
+          { id: 'arbiter', x: 420, y: 100, icon: '\u{1F6E1}', label: 'Arbiter Hub', detail: 'Verification', state: 'active' },
+          { id: 'allow', x: 320, y: 250, icon: '✅', label: 'Allowlist', detail: 'Expected PCRs', state: 'active' }
+        ],
+        conns: [
+          { x1: 160, y1: 132, w: 60, label: 'Boot measurements', active: true },
+          { x1: 340, y1: 132, w: 80, label: 'Verify', active: true },
+          { x1: 480, y1: 188, w: 2, h: 62, label: '', active: true }
+        ],
+        terminal: {
+          title: 'arbiter-hub.lab.example.com',
+          lines: [
+            { type: 'warn', text: '# Node boots, Keylime agent registers' },
+            { type: 'output', text: '\n[keylime.agent] Starting attestation agent...' },
+            { type: 'output', text: '\n[keylime.agent] TPM 2.0 detected: /dev/tpmrm0' },
+            { type: 'output', text: '\n[keylime.agent] Registering with verifier...' },
+            { type: 'warn', text: '\n\n# Arbiter Hub verifies PCR measurements' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'arbiter-ctl node status node-a.lab.example.com' },
+            { type: 'output', text: '\nNode:        node-a.lab.example.com' },
+            { type: 'output', text: '\nImage:       sealed-stunnel-pqc:latest' },
+            { type: 'highlight', text: '\nAttestation: PASSED' },
+            { type: 'output', text: '\nPCR[0]:      sha256:a8f2...3c01 (firmware) ✓' },
+            { type: 'output', text: '\nPCR[4]:      sha256:1be7...9d44 (bootloader) ✓' },
+            { type: 'output', text: '\nPCR[7]:      sha256:c3e0...f187 (secure boot) ✓' },
+            { type: 'output', text: '\nPCR[11]:     sha256:5af9...e02b (UKI) ✓' },
+            { type: 'success', text: '\nVerdict:     TRUSTED' },
+            { type: 'warn', text: '\n\n# Compare: unattested rogue node' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'arbiter-ctl node status rogue.lab.example.com' },
+            { type: 'error', text: '\nAttestation: FAILED — no agent registered' },
+            { type: 'error', text: '\nVerdict:     QUARANTINED' }
+          ]
+        },
+        record: [
+          'GIF: Keylime agent boot → registration → attestation pass',
+          'Screenshot: Arbiter Hub UI showing TRUSTED vs QUARANTINED nodes',
+          'Screenshot: PCR measurement detail with green checkmarks',
+          'GIF: Rogue node attempt — QUARANTINED immediately'
+        ]
+      },
+      {
+        title: 'Step 3: Enroll & Certify the Proxy',
+        subtitle: 'Attested proxy enrolls into IdM. RHCS CA issues ML-DSA certificate for the proxy service. Certmonger handles renewal. The proxy now has verified identity.',
+        nodes: [
+          { id: 'node', x: 40, y: 140, icon: '\u{1F5A5}', label: 'PQC Proxy', detail: 'Attested + TRUSTED', state: 'complete' },
+          { id: 'idm', x: 240, y: 40, icon: '\u{1F3DB}', label: 'IdM Server', detail: 'FreeIPA', state: 'highlight' },
+          { id: 'rhcs', x: 440, y: 40, icon: '\u{1F4DC}', label: 'RHCS CA', detail: 'ML-DSA-87', state: 'active' },
+          { id: 'certmonger', x: 240, y: 240, icon: '\u{1F504}', label: 'Certmonger', detail: 'Auto-renewal', state: 'active' }
+        ],
+        conns: [
+          { x1: 160, y1: 172, w: 80, label: 'ipa-client-install', active: true },
+          { x1: 360, y1: 72, w: 80, label: 'Issue cert', active: true },
+          { x1: 300, y1: 128, w: 2, h: 112, label: '', active: true }
+        ],
+        terminal: {
+          title: 'node-a.lab.example.com',
+          lines: [
+            { type: 'warn', text: '# Enroll into IdM (post-attestation)' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'ipa-client-install --domain=lab.example.com \\' },
+            { type: 'cmd', text: '\n    --server=idm.lab.example.com --mkhomedir' },
+            { type: 'output', text: '\nDiscovering domain...' },
+            { type: 'output', text: '\nConfiguring Kerberos...' },
+            { type: 'success', text: '\nClient configuration complete.' },
+            { type: 'success', text: '\nKerberos keytab: /etc/krb5.keytab' },
+            { type: 'warn', text: '\n\n# Request PQC certificate from RHCS via certmonger' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'ipa-getcert request -K host/node-a.lab.example.com \\' },
+            { type: 'cmd', text: '\n    -f /etc/pki/tls/certs/pqc-proxy.pem \\' },
+            { type: 'cmd', text: '\n    -k /etc/pki/tls/private/pqc-proxy.key \\' },
+            { type: 'cmd', text: '\n    -D node-a.lab.example.com' },
+            { type: 'success', text: '\nNew signing request "20261211120000" added.' },
+            { type: 'warn', text: '\n\n# Verify ML-DSA certificate issued' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'openssl x509 -in /etc/pki/tls/certs/pqc-proxy.pem -text | head -15' },
+            { type: 'output', text: '\nCertificate:' },
+            { type: 'output', text: '\n    Issuer: O=LAB.EXAMPLE.COM, CN=Certificate Authority' },
+            { type: 'highlight', text: '\n    Public Key Algorithm: ML-DSA-87' },
+            { type: 'output', text: '\n    Subject: O=LAB.EXAMPLE.COM, CN=node-a.lab.example.com' },
+            { type: 'success', text: '\n    # PQC certificate issued by IdM/RHCS CA' }
+          ]
+        },
+        record: [
+          'GIF: ipa-client-install → certmonger request → ML-DSA cert issued',
+          'Screenshot: Certificate detail showing ML-DSA-87 public key algorithm',
+          'Screenshot: certmonger tracking with auto-renewal configured',
+          'Screenshot: IdM UI showing enrolled host with PQC cert'
+        ]
+      },
+      {
+        title: 'Step 4: Proxy-to-Proxy PQC Tunnel',
+        subtitle: 'Both endpoints are sealed bootc VMs running stunnel with IdM-issued ML-DSA certs. ML-KEM key exchange. Only attested + enrolled proxies connect.',
+        nodes: [
+          { id: 'nodeA', x: 20, y: 120, icon: '\u{1F512}', label: 'PQC Proxy A', detail: 'Sealed + Enrolled', state: 'complete' },
+          { id: 'tunnel', x: 210, y: 120, icon: '\u{1F300}', label: 'PQC Tunnel', detail: 'ML-KEM + ML-DSA', state: 'highlight' },
+          { id: 'nodeB', x: 400, y: 120, icon: '\u{1F512}', label: 'PQC Proxy B', detail: 'Sealed + Enrolled', state: 'complete' },
+          { id: 'rogue', x: 210, y: 270, icon: '\u{1F47E}', label: 'Rogue Node', detail: 'No attestation', state: '' },
+          { id: 'blocked', x: 400, y: 270, icon: '\u{1F6D1}', label: 'Denied', detail: 'Quarantined', state: '' }
+        ],
+        conns: [
+          { x1: 140, y1: 150, w: 70, label: '', active: true, pqc: true },
+          { x1: 330, y1: 150, w: 70, label: '', active: true, pqc: true },
+          { x1: 330, y1: 300, w: 70, label: '✗', active: false }
+        ],
+        terminal: {
+          title: 'node-a.lab.example.com',
+          lines: [
+            { type: 'warn', text: '# Start PQC stunnel with IdM cert' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'systemctl start stunnel-pqc' },
+            { type: 'output', text: '\n[stunnel] Using cert: /etc/pki/tls/certs/pqc-proxy.pem' },
+            { type: 'output', text: '\n[stunnel] Using key:  /etc/pki/tls/private/pqc-proxy.key' },
+            { type: 'highlight', text: '\n[stunnel] Crypto policy: PQC-ENFORCE' },
+            { type: 'success', text: '\n[stunnel] Listening on 0.0.0.0:8443' },
+            { type: 'warn', text: '\n\n# Connect from attested Node B' },
+            { type: 'prompt', text: '\n$ ' },
+            { type: 'cmd', text: 'openssl s_client -connect node-a:8443 \\' },
+            { type: 'cmd', text: '\n    -cert /etc/pki/tls/certs/pqc-proxy.pem \\' },
+            { type: 'cmd', text: '\n    -key /etc/pki/tls/private/pqc-proxy.key' },
+            { type: 'highlight', text: '\nServer Temp Key: X25519MLKEM768' },
+            { type: 'highlight', text: '\nPeer signing digest: ML-DSA-87' },
+            { type: 'success', text: '\nVerify return code: 0 (ok)' },
+            { type: 'success', text: '\n# Quantum-safe tunnel established!' },
+            { type: 'warn', text: '\n\n# Rogue node attempt — no valid cert' },
+            { type: 'error', text: '\nSSL_connect: certificate verify failed' },
+            { type: 'error', text: '\n# Not enrolled in IdM = no cert = no access' }
+          ]
+        },
+        record: [
+          'GIF: stunnel start → ML-KEM handshake → ML-DSA peer auth → connected',
+          'Screenshot: Both ML-KEM (key exchange) AND ML-DSA (signing) in one session',
+          'GIF: Rogue node connection refused — certificate verify failed',
+          'Slide: "The proxy IS the trust chain: sealed → attested → enrolled → certified → serving"'
+        ]
+      },
+      {
+        title: 'Step 5: Enforce — The Complete Picture',
+        subtitle: 'Only proxies that pass ALL checks participate. The security boundary itself is sealed, attested, enrolled, and certified. This is the gap between "encrypted tunnel" and "trusted platform."',
+        nodes: [
+          { id: 'idm', x: 220, y: 10, icon: '\u{1F3DB}', label: 'IdM + RHCS', detail: 'Identity + Certs', state: 'complete' },
+          { id: 'nodeA', x: 40, y: 150, icon: '\u{1F512}', label: 'PQC Proxy A', detail: '✓ Sealed ✓ Attested ✓ Enrolled', state: 'complete' },
+          { id: 'nodeB', x: 400, y: 150, icon: '\u{1F512}', label: 'PQC Proxy B', detail: '✓ Sealed ✓ Attested ✓ Enrolled', state: 'complete' },
+          { id: 'arbiter', x: 220, y: 280, icon: '\u{1F6E1}', label: 'Arbiter Hub', detail: 'Continuous attestation', state: 'complete' },
+          { id: 'rogue', x: 440, y: 280, icon: '\u{1F47E}', label: 'Rogue', detail: '✗ No attestation', state: '' }
+        ],
+        conns: [
+          { x1: 160, y1: 180, w: 240, label: 'Quantum-Safe Mesh', active: true, pqc: true }
+        ],
+        terminal: {
+          title: 'Summary: What TMMs deliver',
+          lines: [
+            { type: 'warn', text: '# DEMO 3 DELIVERABLES FOR IBM SUMMIT' },
+            { type: 'output', text: '\n' },
+            { type: 'highlight', text: 'Screenshots/GIFs needed:' },
+            { type: 'output', text: '\n  1. Sealed image build (Quay pull → seal → UKI sign)' },
+            { type: 'output', text: '\n  2. Keylime attestation pass + Arbiter TRUSTED status' },
+            { type: 'output', text: '\n  3. IdM enrollment + RHCS ML-DSA cert issuance' },
+            { type: 'output', text: '\n  4. PQC tunnel: ML-KEM + ML-DSA in one session' },
+            { type: 'output', text: '\n  5. Rogue node denied (attestation fail + cert fail)' },
+            { type: 'output', text: '\n' },
+            { type: 'highlight', text: '\nSlides needed:' },
+            { type: 'output', text: '\n  1. Three-pillar architecture (Identity/Integrity/Transit)' },
+            { type: 'output', text: '\n  2. Proxy lifecycle: Build → Seal → Boot → Attest → Enroll → Serve' },
+            { type: 'output', text: '\n  3. "The proxy IS the trust chain" — not just a passthrough' },
+            { type: 'output', text: '\n' },
+            { type: 'highlight', text: '\nTiming:' },
+            { type: 'output', text: '\n  25s identity + trust boundary' },
+            { type: 'output', text: '\n  45s cert chain + ML-DSA verification' },
+            { type: 'output', text: '\n  45s permitted request (attested node)' },
+            { type: 'output', text: '\n  35s denied request (rogue node)' },
+            { type: 'output', text: '\n  20s auth vs authz explanation' },
+            { type: 'success', text: '\n\n  Total: ~2:50 of Demo 3\'s ~3:00 slot' },
+            { type: 'output', text: '\n' },
+            { type: 'warn', text: '\nREQUIRED BEFORE RECORDING:' },
+            { type: 'error', text: '\n  • RHCS owner sign-off on ML-DSA cert demo' },
+            { type: 'error', text: '\n  • Architecture review of mTLS interop' },
+            { type: 'error', text: '\n  • Label as "reference/prototype" on screen' }
+          ]
+        },
+        record: [
+          'All 5 screenshots/GIFs listed in terminal panel',
+          '3 architecture slides',
+          'Reset script for clean re-recording',
+          'Version manifest: RHEL, RHCS, OpenSSL, Keylime, stunnel'
+        ]
+      }
+    ]
+  }
+];
+
+let currentAct = 0;
+let currentStep = 0;
+
+function renderLanding() {
+  return `
+    <div class="landing fade-enter" style="width:100%">
+      <h2>Summit 2027 PQC<br><span>Three Threat-Led Demos</span></h2>
+      <p>Interactive walkthrough for TMMs. Each act shows what to build, what to capture, and what the audience sees. Click through to see architecture diagrams, terminal output, and recording checklists.</p>
+      <div class="three-pillars">
+        <div class="pillar identity">
+          <div class="pillar-icon">\u{1F3DB}</div>
+          <h3>Identity</h3>
+          <p>IdM + RHCS<br>ML-DSA certificates</p>
+        </div>
+        <div class="pillar integrity">
+          <div class="pillar-icon">\u{1F6E1}</div>
+          <h3>Integrity</h3>
+          <p>Arbiter + Keylime<br>Sealed bootc images</p>
+        </div>
+        <div class="pillar transit">
+          <div class="pillar-icon">\u{1F300}</div>
+          <h3>Transit</h3>
+          <p>PQC Proxy<br>ML-KEM tunnels</p>
+        </div>
+      </div>
+      <button class="nav-btn primary" onclick="nextStep()" style="font-size:16px;padding:12px 32px;">Start Walkthrough →</button>
+    </div>
+  `;
+}
+
+function renderStep(step) {
+  // Diagram
+  let diagramHTML = '<div class="arch-diagram">';
+  if (step.nodes) {
+    step.nodes.forEach(n => {
+      const cls = n.state ? n.state : '';
+      diagramHTML += `<div class="node ${cls}" style="left:${n.x}px;top:${n.y}px">
+        <div class="node-icon">${n.icon}</div>
+        <div class="node-label">${n.label}</div>
+        <div class="node-detail">${n.detail}</div>
+      </div>`;
+    });
+    if (step.conns) {
+      step.conns.forEach(c => {
+        const cls = (c.active ? 'active' : '') + (c.pqc ? ' pqc' : '');
+        const h = c.h || 80;
+        if (c.w > 4) {
+          diagramHTML += `<div class="conn ${cls}" style="left:${c.x1}px;top:${c.y1}px;width:${c.w}px;height:3px"></div>`;
+          if (c.label) {
+            diagramHTML += `<div class="conn-label ${c.active ? 'active' : ''}" style="left:${c.x1 + c.w/2}px;top:${c.y1 - 18}px;transform:translateX(-50%)">${c.label}</div>`;
+          }
+        } else {
+          diagramHTML += `<div class="conn ${cls}" style="left:${c.x1}px;top:${c.y1}px;width:3px;height:${h}px"></div>`;
+          if (c.label) {
+            diagramHTML += `<div class="conn-label ${c.active ? 'active' : ''}" style="left:${c.x1 + 10}px;top:${c.y1 + h/2 - 8}px">${c.label}</div>`;
+          }
+        }
+      });
+    }
+  }
+  diagramHTML += '</div>';
+
+  // Terminal
+  let termLines = '';
+  if (step.terminal && step.terminal.lines) {
+    step.terminal.lines.forEach(l => {
+      termLines += `<span class="term-${l.type}">${l.text}</span>`;
+    });
+  }
+
+  // Record box
+  let recordHTML = '';
+  if (step.record) {
+    recordHTML = '<div class="record-box"><h4>\u{1F3AC} TMM Recording Checklist</h4><ul>';
+    step.record.forEach(r => { recordHTML += `<li>${r}</li>`; });
+    recordHTML += '</ul></div>';
+  }
+
+  return `
+    <div class="diagram-area fade-enter">
+      <div class="step-title">${step.title}</div>
+      <div class="step-subtitle">${step.subtitle}</div>
+      ${diagramHTML}
+    </div>
+    <div class="right-panel fade-enter">
+      <div class="terminal">
+        <div class="terminal-bar">
+          <div class="terminal-dot r"></div>
+          <div class="terminal-dot y"></div>
+          <div class="terminal-dot g"></div>
+          <span class="terminal-title">${step.terminal ? step.terminal.title : ''}</span>
+        </div>
+        <div class="terminal-body">${termLines}</div>
+      </div>
+      ${recordHTML}
+    </div>
+  `;
+}
+
+function render() {
+  const act = ACTS[currentAct];
+  const step = act.steps[currentStep];
+  const main = document.getElementById('mainContent');
+
+  if (step.type === 'landing') {
+    main.innerHTML = renderLanding();
+  } else {
+    main.innerHTML = renderStep(step);
+  }
+
+  // Update tabs
+  document.querySelectorAll('.act-tab').forEach(t => {
+    t.classList.toggle('active', parseInt(t.dataset.act) === currentAct);
+  });
+
+  // Update dots
+  const totalSteps = act.steps.length;
+  let dotsHTML = '';
+  for (let i = 0; i < totalSteps; i++) {
+    const cls = i === currentStep ? 'active' : (i < currentStep ? 'visited' : '');
+    dotsHTML += `<div class="step-dot ${cls}" onclick="goToStep(${i})"></div>`;
+  }
+  document.getElementById('stepDots').innerHTML = dotsHTML;
+
+  // Update counter
+  const globalStep = getGlobalStep();
+  const totalGlobal = getTotalSteps();
+  document.getElementById('stepCounter').textContent = `${globalStep + 1} / ${totalGlobal}`;
+
+  // Update buttons
+  document.getElementById('prevBtn').disabled = (currentAct === 0 && currentStep === 0);
+  const isLast = (currentAct === ACTS.length - 1 && currentStep === ACTS[ACTS.length - 1].steps.length - 1);
+  document.getElementById('nextBtn').textContent = isLast ? 'Done' : 'Next →';
+}
+
+function getGlobalStep() {
+  let count = 0;
+  for (let a = 0; a < currentAct; a++) count += ACTS[a].steps.length;
+  return count + currentStep;
+}
+
+function getTotalSteps() {
+  return ACTS.reduce((sum, a) => sum + a.steps.length, 0);
+}
+
+function nextStep() {
+  const act = ACTS[currentAct];
+  if (currentStep < act.steps.length - 1) {
+    currentStep++;
+  } else if (currentAct < ACTS.length - 1) {
+    currentAct++;
+    currentStep = 0;
+  }
+  render();
+}
+
+function prevStep() {
+  if (currentStep > 0) {
+    currentStep--;
+  } else if (currentAct > 0) {
+    currentAct--;
+    currentStep = ACTS[currentAct].steps.length - 1;
+  }
+  render();
+}
+
+function goToStep(s) {
+  currentStep = s;
+  render();
+}
+
+// Tab click
+document.querySelectorAll('.act-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    currentAct = parseInt(tab.dataset.act);
+    currentStep = 0;
+    render();
+  });
+});
+
+// Keyboard nav
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); nextStep(); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); prevStep(); }
+});
+
+render();
+</script>
+</body>
+</html>
