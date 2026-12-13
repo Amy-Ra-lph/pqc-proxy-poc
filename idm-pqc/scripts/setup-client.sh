@@ -65,6 +65,17 @@ cat > /etc/krb5.conf <<EOF
     ${DOMAIN} = ${REALM}
 EOF
 
+# FreeIPA's sssd_krb5_locator_plugin (installed with ipa-client) injects the
+# IPA server into KDC discovery — on RHEL 7 it landed BEFORE our kdc= pin and
+# kinit went straight to idm, bypassing the tunnel (build #17752 trace:
+# "Sending TCP request to stream <idm-ip>:88"). Disable the plugin; the
+# kdc = pin above is then authoritative. Idempotent.
+LOCATOR=$(ls /usr/lib*/krb5/plugins/libkrb5/sssd_krb5_locator_plugin.so \
+          /usr/lib64/krb5/plugins/libkrb5/sssd_krb5_locator_plugin.so 2>/dev/null | head -1)
+if [[ -n "$LOCATOR" && -f "$LOCATOR" ]]; then
+    mv "$LOCATOR" "${LOCATOR}.idm-pqc-disabled" && log "krb5 locator plugin disabled (${LOCATOR})"
+fi
+
 # ---- openldap client config ------------------------------------------------
 cp /etc/openldap/ldap.conf "/etc/openldap/ldap.conf.idm-pqc.bak" 2>/dev/null || true
 mkdir -p /etc/openldap
