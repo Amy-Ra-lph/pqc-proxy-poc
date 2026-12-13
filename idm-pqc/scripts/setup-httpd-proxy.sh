@@ -110,6 +110,14 @@ have_staged || die "keytab/cert acquisition failed through all tiers"
 # --- Install keytab + certs -------------------------------------------------
 install -d -m 750 -o root -g apache /etc/httpd/keytab
 install -m 640 -o root -g apache /root/http-proxy.keytab /etc/httpd/keytab/proxy.keytab
+# Label the keytab krb5_keytab_t: hand-installed files inherit etc_t and
+# httpd_t (ENFORCING by test time — setup ran inside the permissive window)
+# cannot read them, so mod_auth_gssapi dies with "SPNEGO cannot find
+# mechanisms to negotiate" on every request (#17761 error_log evidence).
+semanage fcontext -a -t krb5_keytab_t "/etc/httpd/keytab(/.*)?" 2>/dev/null \
+    || semanage fcontext -m -t krb5_keytab_t "/etc/httpd/keytab(/.*)?" 2>/dev/null \
+    || true
+restorecon -Rv /etc/httpd/keytab 2>/dev/null || true
 
 install -d -m 755 /etc/pki/tls/certs /etc/pki/tls/private
 install -m 644 "$HTTP_PROXY_CERT" /etc/pki/tls/certs/proxy.pem

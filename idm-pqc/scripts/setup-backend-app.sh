@@ -56,6 +56,12 @@ chmod 600 /root/http-app.keytab
 
 install -d -m 750 -o root -g apache /etc/httpd/keytab
 install -m 640 -o root -g apache /root/http-app.keytab /etc/httpd/keytab/app.keytab
+# krb5_keytab_t label — httpd_t cannot read etc_t keytabs under ENFORCING
+# (see setup-httpd-proxy.sh #17761 for the error_log evidence)
+semanage fcontext -a -t krb5_keytab_t "/etc/httpd/keytab(/.*)?" 2>/dev/null \
+    || semanage fcontext -m -t krb5_keytab_t "/etc/httpd/keytab(/.*)?" 2>/dev/null \
+    || true
+restorecon -Rv /etc/httpd/keytab 2>/dev/null || true
 
 # --- whoami CGI --------------------------------------------------------------
 install -d -m 755 /var/www/cgi-bin
