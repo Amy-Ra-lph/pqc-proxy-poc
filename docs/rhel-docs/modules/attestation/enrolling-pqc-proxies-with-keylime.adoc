@@ -1,0 +1,178 @@
+:_newdoc-version: 2.18.3
+:_template-generated: 2026-12-13
+
+:_mod-docs-content-type: PROCEDURE
+
+[id="enrolling-pqc-proxies-with-keylime"]
+= Enroll PQC proxies with Keylime
+
+[role="_abstract"]
+Register your PQC proxy nodes with the Keylime verifier to enable runtime integrity attestation. The Keylime agent on each proxy node provides TPM 2.0 quotes to the verifier, which evaluates them against your runtime policy and triggers revocation actions on failure.
+
+.Prerequisites
+
+* The `keylime-agent` and `tpm2-abrmd` packages are installed on the proxy node.
+* The `keylime-verifier`, `keylime-registrar`, and `keylime` packages are installed on the verifier host.
+* The proxy node has a TPM 2.0 device available at `/dev/tpm0`.
+* You have a runtime policy file that defines the expected IMA measurements for your proxy image. See xref:configuring-ima-policies-for-pqc-proxy-verification[Configure IMA policies for PQC proxy verification].
+* Network connectivity exists between the proxy node and the Keylime verifier (port 8881) and registrar (port 8890).
+
+.Procedure
+
+. On the verifier and registrar host, start the Keylime services:
++
+[subs="+quotes"]
+----
+# *systemctl enable --now keylime_verifier*
+# *systemctl enable --now keylime_registrar*
+----
+
+. Verify that both services are running:
++
+[subs="+quotes"]
+----
+# *systemctl status keylime_verifier keylime_registrar*
+----
+
+. On the proxy node, configure the Keylime agent. Edit `/etc/keylime/agent.conf` and set the registrar address:
++
+[subs="+quotes"]
+----
+# *vi /etc/keylime/agent.conf*
+----
++
+[subs="+quotes"]
+----
+[agent]
+registrar_ip = _<verifier-ip-address>_
+registrar_port = 8890
+----
++
+Replace `_<verifier-ip-address>_` with the IP address or hostname of your Keylime registrar host.
+
+. On the proxy node, start the TPM resource manager and the Keylime agent:
++
+[subs="+quotes"]
+----
+# *systemctl enable --now tpm2-abrmd*
+# *systemctl enable --now keylime_agent*
+----
+
+. Verify that the agent registered with the registrar by checking the agent log:
++
+[subs="+quotes"]
+----
+# *journalctl -u keylime_agent --no-pager -n 20*
+----
++
+Look for a message confirming successful registration.
+
+. On the verifier host, add the proxy agent with your runtime policy:
++
+[subs="+quotes"]
+----
+# *keylime_tenant -c add \*
+    *-t _<proxy-ip-address>_ \*
+    *--uuid _<agent-uuid>_ \*
+    *--runtime-policy _<policy-file>_*
+----
++
+* Replace `_<proxy-ip-address>_` with the IP address of the proxy node.
+* Replace `_<agent-uuid>_` with the UUID of the Keylime agent. Retrieve it from the agent node:
++
+[subs="+quotes"]
+----
+$ *cat /var/lib/keylime/secure/unzipped/uuid*
+----
++
+* Replace `_<policy-file>_` with the path to your runtime policy JSON file.
+
+. Verify the enrollment status:
++
+[subs="+quotes"]
+----
+# *keylime_tenant -c status \*
+    *-t _<proxy-ip-address>_ \*
+    *--uuid _<agent-uuid>_*
+----
++
+[literal,subs="+quotes"]
+----
+{
+    "operational_state": "Get Quote",
+    ...
+}
+----
++
+The `"Get Quote"` state indicates that the agent is enrolled and the verifier is actively polling for TPM quotes.
+
+.Verification
+
+* Confirm that the verifier is successfully receiving quotes from the proxy agent:
++
+[subs="+quotes"]
+----
+# *journalctl -u keylime_verifier --no-pager -n 20 | grep _<agent-uuid>_*
+----
+
+* Confirm that attestation passes by checking the operational state:
++
+[subs="+quotes"]
+----
+# *keylime_tenant -c status -t _<proxy-ip-address>_ --uuid _<agent-uuid>_ | grep operational_state*
+----
++
+[literal,subs="+quotes"]
+----
+"operational_state": "Get Quote"
+----
+
+== Configuring revocation actions
+
+When a proxy node fails attestation, Keylime can execute a revocation action. Configure the revocation action in the verifier configuration or at enrollment time.
+
+To configure a revocation script that removes the proxy from a load balancer:
+
+. Create a revocation script on the verifier host:
++
+[subs="+quotes"]
+----
+# *cat > /etc/keylime/scripts/revoke-proxy.sh << 'EOF'*
+#!/bin/bash
+FAILED_IP="$KEYLIME_AGENT_IP"
+logger -t keylime-revocation "Attestation failed for PQC proxy at $FAILED_IP. Quarantining."
+# Remove from HAProxy backend (example)
+# echo "disable server legacy_servers/proxy-$FAILED_IP" | socat stdio /var/lib/haproxy/admin.sock
+EOF
+# *chmod 0750 /etc/keylime/scripts/revoke-proxy.sh*
+----
+
+. Enroll the agent with the revocation action:
++
+[subs="+quotes"]
+----
+# *keylime_tenant -c add \*
+    *-t _<proxy-ip-address>_ \*
+    *--uuid _<agent-uuid>_ \*
+    *--runtime-policy _<policy-file>_ \*
+    *--revocation-action /etc/keylime/scripts/revoke-proxy.sh*
+----
+
+== Enrolling multiple proxy nodes
+
+To enroll multiple PQC proxy nodes, repeat the agent installation and enrollment for each node. Each node has a unique UUID derived from its TPM Endorsement Key.
+
+For large deployments, automate enrollment with Ansible:
+
+[subs="+quotes"]
+----
+$ *ansible-playbook -i _<inventory>_ enroll-pqc-proxies.yml*
+----
+
+The playbook should install the Keylime agent, start the TPM resource manager, and call `keylime_tenant -c add` for each host.
+
+[role="_additional-resources"]
+.Additional resources
+* `keylime_tenant(8)` man page on your system
+* `keylime_agent.conf(5)` man page on your system
+* link:https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/security_hardening/[Security hardening in RHEL 10]

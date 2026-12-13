@@ -1,0 +1,147 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="configuring-squid-as-a-pqc-egress-proxy"]
+= Configure Squid as a PQC egress proxy
+
+[role="_abstract"]
+Configure Squid as a forward proxy that upgrades outbound HTTPS connections from legacy clients to PQC-capable TLS 1.3. Legacy clients connect to Squid over classical TLS, and Squid re-establishes the connection to the upstream server with PQC key exchange. This protects egress traffic against harvest-now-decrypt-later attacks.
+
+.Prerequisites
+
+* RHEL 10.2 or later is installed on the proxy system.
+* The `squid` and `squid-helpers` packages are installed.
+* OpenSSL 3.5 or later is available on the system.
+* You have `root` access to the proxy system.
+
+.Procedure
+
+. Generate an internal CA certificate for SSL bump. Squid uses this CA to generate per-destination server certificates during TLS interception:
++
+[subs="+quotes"]
+----
+# *mkdir -p /etc/squid/ssl_cert*
+# *openssl ecparam -genkey -name prime256v1 -noout -out /etc/squid/ssl_cert/ca-key.pem*
+# *openssl req -new -x509 -key /etc/squid/ssl_cert/ca-key.pem \*
+    *-out /etc/squid/ssl_cert/ca-cert.pem \*
+    *-days 365 -subj "/CN=PQC Egress Proxy CA" \*
+    *-addext "basicConstraints=critical,CA:TRUE" \*
+    *-addext "keyUsage=critical,keyCertSign,cRLSign"*
+# *chmod 0400 /etc/squid/ssl_cert/ca-key.pem*
+# *chown squid:squid /etc/squid/ssl_cert/*
+----
+
+. Initialize the SSL certificate database:
++
+[subs="+quotes"]
+----
+# */usr/lib64/squid/security_file_certgen -c -s /var/spool/squid/ssl_db -M 64MB*
+# *chown -R squid:squid /var/spool/squid/ssl_db*
+----
+
+. Edit the Squid configuration file:
++
+[subs="+quotes"]
+----
+# *vi /etc/squid/squid.conf*
+----
+
+. Replace the contents with the following configuration:
++
+[subs="+quotes"]
+----
+http_port 3128 ssl-bump \
+  cert=/etc/squid/ssl_cert/ca-cert.pem \
+  key=/etc/squid/ssl_cert/ca-key.pem \
+  generate-host-certificates=on \
+  dynamic_cert_mem_cache_size=16MB
+
+sslcrtd_program /usr/lib64/squid/security_file_certgen \
+  -s /var/spool/squid/ssl_db -M 64MB
+sslcrtd_children 5 startup=1 idle=1
+
+acl step1 at_step SslBump1
+ssl_bump peek step1
+ssl_bump bump all
+
+tls_outgoing_options cafile=/etc/pki/tls/certs/ca-bundle.crt min-version=1.3
+
+acl localnet src 10.0.0.0/8
+acl localnet src 172.16.0.0/12
+acl localnet src 192.168.0.0/16
+acl SSL_ports port 443
+acl Safe_ports port 80 443
+
+http_access deny !Safe_ports
+http_access allow CONNECT SSL_ports
+http_access allow localnet
+http_access allow localhost
+http_access deny all
+
+access_log stdio:/var/log/squid/access.log
+cache_log stdio:/var/log/squid/cache.log
+cache deny all
+----
++
+The `tls_outgoing_options` directive forces TLS 1.3 on all outbound HTTPS connections. When the system crypto policy includes PQC groups, Squid negotiates `X25519MLKEM768` with upstream servers that support it.
++
+The `ssl_bump peek` and `ssl_bump bump` directives enable TLS interception. Squid generates a per-destination certificate signed by the internal CA.
+
+. Distribute the internal CA certificate to all legacy client systems. Clients must trust this CA to accept the proxy-generated certificates:
++
+[subs="+quotes"]
+----
+# *cp /etc/squid/ssl_cert/ca-cert.pem /etc/pki/ca-trust/source/anchors/pqc-proxy-ca.pem*
+# *update-ca-trust*
+----
++
+Run these commands on each legacy client system.
+
+. Enable and start the Squid service:
++
+[subs="+quotes"]
+----
+# *systemctl enable --now squid*
+----
+
+. Open the firewall port for the proxy:
++
+[subs="+quotes"]
+----
+# *firewall-cmd --permanent --add-port=3128/tcp*
+# *firewall-cmd --reload*
+----
+
+. Configure legacy clients to use the proxy by setting the `HTTPS_PROXY` environment variable:
++
+[subs="+quotes"]
+----
+$ *export HTTPS_PROXY=http://_<proxy.example.com>_:3128*
+----
++
+Replace `_<proxy.example.com>_` with the proxy hostname.
+
+.Verification
+
+* Verify outbound PQC negotiation by testing a connection through the proxy:
++
+[subs="+quotes"]
+----
+$ *HTTPS_PROXY=http://_<proxy.example.com>_:3128 curl -v https://www.redhat.com/ 2>&1 | head -20*
+----
+
+* Check the Squid access log for successful connections:
++
+[subs="+quotes"]
+----
+# *tail -5 /var/log/squid/access.log*
+----
+
+[NOTE]
+====
+Mutual TLS (mTLS) with client certificates is not supported through SSL bump. The proxy generates its own server certificate per destination but cannot relay the original client certificate to the upstream server. Applications that require mTLS must bypass the proxy or use a dedicated stunnel client-mode tunnel.
+====
+
+[role="_additional-resources"]
+.Additional resources
+* xref:prerequisites-for-pqc-reverse-proxies[Prerequisites for PQC reverse proxies]
+* xref:troubleshooting-pqc-reverse-proxies[Troubleshooting PQC reverse proxies]

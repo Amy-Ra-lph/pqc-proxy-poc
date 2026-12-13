@@ -1,0 +1,130 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="requesting-certificates-from-idm-for-pqc-proxies"]
+= Request certificates from IdM for PQC proxies
+
+[role="_abstract"]
+Use `certmonger` to request and automatically renew TLS certificates from the IdM CA for your PQC proxy. You can also issue certificates with the ML-DSA post-quantum signature algorithm from Red Hat Certificate System (RHCS) for full post-quantum authentication.
+
+== Request a certificate from the IdM CA with certmonger
+
+.Prerequisites
+
+* The PQC proxy host is enrolled in the IdM domain.
+* The `certmonger` service is running on the proxy host.
+* A service principal exists for the proxy in IdM. See xref:configuring-s4u2proxy-constrained-delegation-for-pqc-proxies[Configure S4U2Proxy constrained delegation for PQC proxies].
+
+.Procedure
+
+. Request a certificate from the IdM CA for the proxy service:
++
+[subs="+quotes"]
+----
+# *ipa-getcert request \*
+    *-K HTTP/_<proxy.example.com>_ \*
+    *-k /etc/pki/tls/private/_<proxy.key>_ \*
+    *-f /etc/pki/tls/certs/_<proxy.pem>_ \*
+    *-D _<proxy.example.com>_ \*
+    *-C "systemctl reload httpd"*
+----
++
+* Replace `_<proxy.example.com>_` with the fully qualified domain name of your proxy host.
+* Replace `_<proxy.key>_` with the desired path for the private key.
+* Replace `_<proxy.pem>_` with the desired path for the certificate.
++
+The `-C` option specifies a command that `certmonger` runs after each successful certificate renewal. This reloads the Apache HTTP Server to pick up the new certificate.
+
+. Set the correct SELinux context on the certificate and key directories:
++
+[subs="+quotes"]
+----
+# *semanage fcontext -a -t cert_t "/etc/pki/tls/certs(/.*)?"*
+# *semanage fcontext -a -t cert_t "/etc/pki/tls/private(/.*)?"*
+# *restorecon -Rv /etc/pki/tls/certs /etc/pki/tls/private*
+----
++
+[NOTE]
+====
+If the certificate directories use the default `etc_t` SELinux type, `certmonger` fails with an `EACCES` error when writing the certificate. Use `cert_t` to allow `certmonger` to manage certificate files.
+====
+
+. Verify that `certmonger` is tracking and monitoring the certificate:
++
+[subs="+quotes"]
+----
+# *ipa-getcert list -f /etc/pki/tls/certs/_<proxy.pem>_*
+----
++
+[literal,subs="+quotes"]
+----
+Number of certificates and requests being tracked: 1.
+Request ID '20261213120000':
+        status: MONITORING
+        stuck: no
+        key pair storage: type=FILE,location='/etc/pki/tls/private/proxy.key'
+        certificate: type=FILE,location='/etc/pki/tls/certs/proxy.pem'
+        CA: IPA
+----
++
+The status must show `MONITORING`. If the status shows a different value, wait and check again. Do not use the `-w` option with `ipa-getcert list`, as this option is not supported on RHEL 10.2.
+
+.Verification
+
+* Verify the certificate contents:
++
+[subs="+quotes"]
+----
+$ *openssl x509 -in /etc/pki/tls/certs/_<proxy.pem>_ -text -noout | head -20*
+----
+
+* Verify that the proxy uses the new certificate:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<proxy.example.com>_:443 </dev/null 2>&1 | grep "subject="*
+----
+
+== Request an ML-DSA certificate from RHCS
+
+You can issue certificates with post-quantum ML-DSA signatures from Red Hat Certificate System. This provides quantum-safe authentication in addition to PQC key exchange.
+
+.Prerequisites
+
+* Red Hat Certificate System is deployed with ML-DSA support.
+* You have access to submit certificate signing requests to the RHCS CA.
+
+.Procedure
+
+. Generate an ML-DSA private key:
++
+[subs="+quotes"]
+----
+$ *openssl genpkey -algorithm mldsa65 -out _<proxy-mldsa.key>_*
+----
+
+. Create a certificate signing request with the ML-DSA key:
++
+[subs="+quotes"]
+----
+$ *openssl req -new -key _<proxy-mldsa.key>_ -out _<proxy-mldsa.csr>_ \*
+    *-subj "/CN=_<proxy.example.com>_"*
+----
+
+. Submit the CSR to RHCS for signing. The submission method depends on your RHCS deployment (CMC enrollment, REST API, or the RHCS web interface).
+
+. After you receive the signed certificate, install it on the proxy:
++
+[subs="+quotes"]
+----
+# *cp _<proxy-mldsa.crt>_ /etc/pki/tls/certs/proxy-mldsa.pem*
+# *cp _<proxy-mldsa.key>_ /etc/pki/tls/private/proxy-mldsa.key*
+# *chmod 0400 /etc/pki/tls/private/proxy-mldsa.key*
+----
+
+. Configure the proxy to serve both the ML-DSA certificate and a classical certificate. The server selects the ML-DSA certificate for clients that support it and falls back to the classical certificate for legacy clients. See xref:post-quantum-cryptography-algorithms-in-openssl[Post-quantum cryptography algorithms in OpenSSL] for details on dual-certificate configuration.
+
+[role="_additional-resources"]
+.Additional resources
+* xref:configuring-s4u2proxy-constrained-delegation-for-pqc-proxies[Configure S4U2Proxy constrained delegation for PQC proxies]
+* xref:post-quantum-cryptography-algorithms-in-openssl[Post-quantum cryptography algorithms in OpenSSL]
+* link:https://docs.redhat.com/en/documentation/red_hat_certificate_system/[Red Hat Certificate System documentation]

@@ -1,0 +1,135 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="deploying-pqc-proxies-as-bootc-images"]
+= Deploy PQC proxies as bootc images
+
+[role="_abstract"]
+Build and deploy PQC reverse proxies as RHEL bootc images for immutable, atomic deployments. bootc images provide predictable infrastructure with atomic updates and instant rollback. Each proxy pattern can be packaged as a bootc image and deployed to bare-metal servers, virtual machines, or cloud instances.
+
+.Prerequisites
+
+* RHEL 10.2 or later is installed on the build system.
+* The `podman` package version 5.0 or later is installed.
+* The `bootc-image-builder` package is installed for creating deployable disk images.
+* You have access to `registry.redhat.io` for the RHEL bootc base image.
+* You have access to a container registry for pushing the built image.
+
+.Procedure
+
+. Create a Containerfile for the proxy. The following example builds an nginx PQC proxy:
++
+[subs="+quotes"]
+----
+FROM registry.redhat.io/rhel10/rhel-bootc:10.2
+
+RUN dnf install -y nginx && dnf clean all
+
+COPY pqc-proxy.conf /etc/nginx/conf.d/pqc-proxy.conf
+COPY proxy.crt /etc/pki/tls/certs/proxy.crt
+COPY proxy.key /etc/pki/tls/private/proxy.key
+
+RUN chmod 0644 /etc/pki/tls/certs/proxy.crt && \
+    chmod 0400 /etc/pki/tls/private/proxy.key
+
+RUN systemctl enable nginx
+----
++
+Adapt the `RUN dnf install` line and configuration file paths for your chosen proxy pattern:
++
+* nginx: `nginx`
+* HAProxy: `haproxy`
+* stunnel: `stunnel`
+* SSH bastion: `openssh-server`
+
+. Build the bootc container image:
++
+[subs="+quotes"]
+----
+$ *podman build -t _<registry.example.com/pqc-proxy>_:latest -f Containerfile .*
+----
++
+Replace `_<registry.example.com/pqc-proxy>_` with your registry and image name.
+
+. Push the image to your container registry:
++
+[subs="+quotes"]
+----
+$ *podman push _<registry.example.com/pqc-proxy>_:latest*
+----
+
+. Create a deployable disk image from the container image by using `bootc-image-builder`:
++
+[subs="+quotes"]
+----
+# *bootc-image-builder \*
+    *--type qcow2 \*
+    *--local _<registry.example.com/pqc-proxy>_:latest*
+----
++
+The `--type` option specifies the output format. Supported formats include `qcow2`, `vmdk`, `raw`, `iso`, and `ami`.
+
+. Deploy the disk image to your target infrastructure by using your standard provisioning tools.
+
+== Updating deployed proxies
+
+bootc images support atomic updates from the registry.
+
+. On the deployed proxy system, check for available updates:
++
+[subs="+quotes"]
+----
+# *bootc upgrade --check*
+----
+
+. Apply the update:
++
+[subs="+quotes"]
+----
+# *bootc upgrade*
+----
++
+The system downloads the new image and stages it. The update takes effect after the next reboot.
+
+. Reboot the system to activate the new image:
++
+[subs="+quotes"]
+----
+# *systemctl reboot*
+----
+
+== Rolling back an update
+
+If an update causes issues, roll back to the previous image:
+
+[subs="+quotes"]
+----
+# *bootc rollback*
+# *systemctl reboot*
+----
+
+The system reverts to the previous bootc image.
+
+.Verification
+
+* After deployment, verify that the proxy service is running:
++
+[subs="+quotes"]
+----
+# *systemctl status _<nginx>_*
+----
++
+Replace `_<nginx>_` with the proxy service name.
+
+* Verify PQC negotiation as described in xref:verifying-pqc-negotiation-on-proxy-connections[Verifying PQC negotiation on proxy connections].
+
+* Verify the active bootc image:
++
+[subs="+quotes"]
+----
+# *bootc status*
+----
+
+[role="_additional-resources"]
+.Additional resources
+* link:https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/using_image_mode_for_rhel/index[Using Image Mode for RHEL]
+* xref:maintaining-and-updating-pqc-proxies[Maintaining and updating PQC proxies]

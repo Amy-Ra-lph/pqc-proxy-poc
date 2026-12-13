@@ -1,0 +1,184 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="configuring-s4u2proxy-constrained-delegation-for-pqc-proxies"]
+= Configure S4U2Proxy constrained delegation for PQC proxies
+
+[role="_abstract"]
+Deploy an Apache HTTP Server reverse proxy with PQC TLS and Kerberos constrained delegation to protect HTTP-based IdM services. This pattern uses `mod_auth_gssapi` with S4U2Proxy to solve the service principal name mismatch problem that occurs when a TLS-terminating proxy sits between clients and Kerberos-authenticated backends.
+
+.Prerequisites
+
+* A RHEL 10.2 or later system to serve as the PQC proxy.
+* The `httpd`, `mod_ssl`, and `mod_auth_gssapi` packages are installed on the proxy system.
+* OpenSSL 3.5 or later is installed on the proxy system.
+* The proxy system is enrolled in the IdM domain.
+* You have administrative access to IdM to create service principals and configure delegation.
+* TLS certificates are available for the proxy. You can use certificates issued by the IdM CA with `certmonger`. See xref:requesting-certificates-from-idm-for-pqc-proxies[Request certificates from IdM for PQC proxies].
+
+.Procedure
+
+. Create a service principal for the proxy in IdM:
++
+[subs="+quotes"]
+----
+$ *kinit admin*
+$ *ipa service-add HTTP/_<proxy.example.com>_*
+----
++
+Replace `_<proxy.example.com>_` with the fully qualified domain name of your proxy host.
+
+. Grant the proxy delegation rights to act on behalf of the backend service:
++
+[subs="+quotes"]
+----
+$ *ipa service-add-host --hosts=_<proxy.example.com>_ HTTP/_<app.example.com>_*
+----
++
+Replace `_<app.example.com>_` with the fully qualified domain name of your backend application server.
+
+. Enable the delegation flag on the proxy service principal:
++
+[subs="+quotes"]
+----
+$ *ipa service-mod HTTP/_<proxy.example.com>_ --ok-as-delegate=true*
+----
+
+. Verify that the delegation flag is set. On RHEL 10, use the `--all` option because the flag label has changed to "Trusted to authenticate as user":
++
+[subs="+quotes"]
+----
+$ *ipa service-show HTTP/_<proxy.example.com>_ --all | grep -iE "trusted|delegate"*
+----
++
+[literal,subs="+quotes"]
+----
+  Trusted to authenticate as user: True
+----
+
+. Retrieve a keytab for the proxy service principal:
++
+[subs="+quotes"]
+----
+# *ipa-getkeytab -s _<idm.example.com>_ -p HTTP/_<proxy.example.com>_ -k /etc/httpd/keytab/proxy.keytab*
+# *chown apache:apache /etc/httpd/keytab/proxy.keytab*
+# *chmod 0400 /etc/httpd/keytab/proxy.keytab*
+----
++
+Replace `_<idm.example.com>_` with the fully qualified domain name of your IdM server.
+
+. Create the credential cache directory for delegated credentials:
++
+[subs="+quotes"]
+----
+# *mkdir -p /run/httpd/ccaches*
+# *chown apache:apache /run/httpd/ccaches*
+# *chmod 0700 /run/httpd/ccaches*
+----
+
+. Create the Apache HTTP Server configuration for the PQC reverse proxy. Create the file `/etc/httpd/conf.d/pqc-proxy.conf`:
++
+[subs="+quotes"]
+----
+Listen 443 https
+
+<VirtualHost *:443>
+    ServerName _<proxy.example.com>_
+
+    SSLEngine on
+    SSLCertificateFile /etc/pki/tls/certs/_<proxy.pem>_
+    SSLCertificateKeyFile /etc/pki/tls/private/_<proxy.key>_
+    SSLOpenSSLConfCmd Curves X25519MLKEM768:X25519:prime256v1
+    SSLProtocol -all +TLSv1.3
+
+    <Location />
+        AuthType GSSAPI
+        AuthName "PQC Kerberos Proxy"
+        GssapiCredStore keytab:/etc/httpd/keytab/proxy.keytab
+        GssapiDelegCcacheDir /run/httpd/ccaches
+        GssapiUseS4U2Proxy on
+        GssapiAllowedMech krb5
+        Require valid-user
+    </Location>
+
+    ProxyPreserveHost On
+    ProxyPass        / http://_<app.example.com>_:80/
+    ProxyPassReverse / http://_<app.example.com>_:80/
+
+    ErrorLog logs/pqc-proxy-error_log
+    CustomLog logs/pqc-proxy-access_log combined
+</VirtualHost>
+----
++
+* Replace `_<proxy.example.com>_` with the fully qualified domain name of your proxy.
+* Replace `_<proxy.pem>_` and `_<proxy.key>_` with the paths to your proxy TLS certificate and key.
+* Replace `_<app.example.com>_` with the fully qualified domain name of your backend application.
++
+[IMPORTANT]
+====
+Do not add `GssapiDelegCcacheEnvvar` to the configuration. On RHEL 10, `mod_auth_gssapi` rejects this directive in both the `VirtualHost` and server scope, producing an `AH00526` configuration error. The directive is not required for S4U2Proxy delegation to function.
+====
+
+. Verify the Apache HTTP Server configuration syntax:
++
+[subs="+quotes"]
+----
+# *httpd -t*
+----
++
+[literal,subs="+quotes"]
+----
+Syntax OK
+----
+
+. Enable and start the Apache HTTP Server:
++
+[subs="+quotes"]
+----
+# *systemctl enable --now httpd*
+----
+
+. Open port 443 in the firewall:
++
+[subs="+quotes"]
+----
+# *firewall-cmd --permanent --add-service=https*
+# *firewall-cmd --reload*
+----
+
+.Verification
+
+* Verify that PQC key exchange is negotiated on the proxy:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<proxy.example.com>_:443 -groups X25519MLKEM768 </dev/null 2>&1 | grep "Negotiated TLS1.3 group"*
+----
++
+[literal,subs="+quotes"]
+----
+Negotiated TLS1.3 group: X25519MLKEM768
+----
+
+* Verify Kerberos-authenticated access through the proxy. On a client enrolled in the IdM domain:
++
+[subs="+quotes"]
+----
+$ *kinit _<user>_@_<EXAMPLE.COM>_*
+$ *curl -k --negotiate -u : https://_<proxy.example.com>_/*
+----
++
+The command returns content from the backend application, confirming that S4U2Proxy delegation is working.
+
+* Check the proxy error log for authentication issues:
++
+[subs="+quotes"]
+----
+# *tail -20 /var/log/httpd/pqc-proxy-error_log*
+----
+
+[role="_additional-resources"]
+.Additional resources
+* xref:idm-pqc-integration-overview[Post-quantum cryptography and IdM traffic protection]
+* xref:requesting-certificates-from-idm-for-pqc-proxies[Request certificates from IdM for PQC proxies]
+* xref:troubleshooting-pqc-idm-integration[Troubleshooting PQC IdM integration]
+* link:https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/configuring_and_managing_identity_management/index[Configuring and managing Identity Management]

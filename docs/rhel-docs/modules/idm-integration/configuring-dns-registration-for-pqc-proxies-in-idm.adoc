@@ -1,0 +1,109 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="configuring-dns-registration-for-pqc-proxies-in-idm"]
+= Configure DNS registration for PQC proxies in IdM
+
+[role="_abstract"]
+Register DNS A records for PQC proxy hosts in IdM DNS by using `nsupdate` with GSS-TSIG authentication. In environments where IdM DNS manages only AAAA (IPv6) records automatically, the missing A (IPv4) record can cause split-brain resolution where some services resolve the proxy but Kerberos cannot reach it.
+
+.Prerequisites
+
+* The PQC proxy host is enrolled in the IdM domain.
+* IdM manages DNS for the domain.
+* The `bind-utils` package is installed on the proxy host (provides `nsupdate`).
+* The proxy host has a valid Kerberos keytab at `/etc/krb5.keytab`.
+
+.Procedure
+
+. Obtain a Kerberos ticket for the proxy host principal:
++
+[subs="+quotes"]
+----
+# *kinit -kt /etc/krb5.keytab host/_<proxy.example.com>_*
+----
++
+Replace `_<proxy.example.com>_` with the fully qualified domain name of your proxy host.
+
+. Register the A record in IdM DNS by using `nsupdate` with GSS-TSIG:
++
+[subs="+quotes"]
+----
+# *nsupdate -g <<EOF*
+*server _<idm.example.com>_*
+*zone _<example.com>_.*
+*update delete _<proxy.example.com>_. A*
+*update add _<proxy.example.com>_. 3600 A _<10.10.1.50>_*
+*send*
+*EOF*
+----
++
+* Replace `_<idm.example.com>_` with the fully qualified domain name of your IdM server.
+* Replace `_<example.com>_` with your DNS zone name.
+* Replace `_<proxy.example.com>_` with the fully qualified domain name of your proxy host.
+* Replace `_<10.10.1.50>_` with the IPv4 address of your proxy host.
+
+. Optional: To register the A record automatically at boot, create a systemd service. Create the file `/etc/systemd/system/pqc-dns-register.service`:
++
+[subs="+quotes"]
+----
+[Unit]
+Description=Register PQC proxy A record in IdM DNS
+After=network-online.target sssd.service
+Wants=network-online.target
+Requires=sssd.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/kinit -kt /etc/krb5.keytab host/_<proxy.example.com>_
+ExecStart=/usr/bin/nsupdate -g /etc/pqc-proxy/dns-update.txt
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+----
++
+Create the DNS update file at `/etc/pqc-proxy/dns-update.txt`:
++
+[subs="+quotes"]
+----
+server _<idm.example.com>_
+zone _<example.com>_.
+update delete _<proxy.example.com>_. A
+update add _<proxy.example.com>_. 3600 A _<10.10.1.50>_
+send
+----
+
+. Enable the DNS registration service:
++
+[subs="+quotes"]
+----
+# *systemctl daemon-reload*
+# *systemctl enable pqc-dns-register.service*
+----
+
+.Verification
+
+* Verify that the A record resolves correctly:
++
+[subs="+quotes"]
+----
+$ *dig +short _<proxy.example.com>_ A @_<idm.example.com>_*
+----
++
+[literal,subs="+quotes"]
+----
+10.10.1.50
+----
+
+* Verify that both A and AAAA records are present:
++
+[subs="+quotes"]
+----
+$ *dig _<proxy.example.com>_ ANY @_<idm.example.com>_ +noall +answer*
+----
+
+[role="_additional-resources"]
+.Additional resources
+* xref:configuring-stunnel-transport-tunnels-for-idm[Configure stunnel transport tunnels for IdM]
+* link:https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/configuring_and_managing_identity_management/managing-dns-in-identity-management[Managing DNS in Identity Management]
+* `nsupdate(1)` man page on your system

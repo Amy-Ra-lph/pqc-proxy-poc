@@ -1,0 +1,27 @@
+:_newdoc-version: 2.18.5
+:_template-generated: 2026-12-13
+
+:_mod-docs-content-type: ASSEMBLY
+:chunk-to-content:
+
+[id="integrating-pqc-proxies-with-idm"]
+= Integrate PQC proxies with Red Hat IdM
+
+[role="_abstract"]
+Protect Identity Management (IdM) traffic against harvest-now-decrypt-later attacks by deploying post-quantum cryptography (PQC) proxies between legacy clients and IdM servers. You can use transport tunnels, Kerberos-aware reverse proxies, or post-quantum certificates depending on your deployment requirements.
+
+include::modules/idm-integration/idm-pqc-integration-overview.adoc[leveloffset=+1,toc="no"]
+
+include::modules/idm-integration/configuring-stunnel-transport-tunnels-for-idm.adoc[leveloffset=+1,toc="no"]
+
+include::modules/idm-integration/configuring-s4u2proxy-constrained-delegation-for-pqc-proxies.adoc[leveloffset=+1,toc="no"]
+
+include::modules/idm-integration/requesting-certificates-from-idm-for-pqc-proxies.adoc[leveloffset=+1,toc="no"]
+
+include::modules/idm-integration/configuring-dns-registration-for-pqc-proxies-in-idm.adoc[leveloffset=+1,toc="no"]
+
+include::modules/idm-integration/bypassing-sssd-kerberos-locator-plugin-for-tunneled-connections.adoc[leveloffset=+1,toc="no"]
+
+include::modules/idm-integration/verifying-pqc-protection-for-idm-traffic.adoc[leveloffset=+1,toc="no"]
+
+include::modules/idm-integration/troubleshooting-pqc-idm-integration.adoc[leveloffset=+1,toc="no"]

@@ -1,0 +1,173 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="configuring-stunnel-as-a-pqc-tcp-proxy"]
+= Configure stunnel as a PQC TCP proxy
+
+[role="_abstract"]
+Configure stunnel to wrap any TCP protocol in PQC-capable TLS 1.3. stunnel is protocol-agnostic and works with LDAP, database connections, custom TCP services, and any other protocol that uses TCP transport. This pattern is best suited for non-HTTP workloads.
+
+.Prerequisites
+
+* RHEL 10.2 or later is installed on the proxy system.
+* The `stunnel` package version 5.80 or later is installed.
+* OpenSSL 3.5 or later is available on the system.
+* You have a TLS certificate and private key for the proxy. See xref:generating-tls-certificates-for-pqc-proxies[Generating TLS certificates for PQC proxies].
+* You have `root` access to the proxy system.
+
+.Procedure
+
+. Create the stunnel certificate directory:
++
+[subs="+quotes"]
+----
+# *mkdir -p /etc/stunnel/certs*
+# *cp /etc/pki/tls/certs/proxy.crt /etc/stunnel/certs/proxy.crt*
+# *cp /etc/pki/tls/private/proxy.key /etc/stunnel/certs/proxy.key*
+# *chown -R nobody:nobody /etc/stunnel/certs*
+# *chmod 0400 /etc/stunnel/certs/proxy.key*
+# *chmod 0644 /etc/stunnel/certs/proxy.crt*
+----
+
+. Edit the stunnel configuration file:
++
+[subs="+quotes"]
+----
+# *vi /etc/stunnel/stunnel.conf*
+----
+
+. Add the following configuration:
++
+[subs="+quotes"]
+----
+foreground = yes
+debug = info
+
+setuid = nobody
+setgid = nobody
+
+[pqc-proxy]
+accept = _<8445>_
+connect = _<backend.example.com>_:_<8080>_
+cert = /etc/stunnel/certs/proxy.crt
+key = /etc/stunnel/certs/proxy.key
+sslVersion = TLSv1.3
+curves = X25519MLKEM768:X25519:prime256v1
+
+sessionCacheSize = 0
+----
++
+Replace `_<8445>_` with the port that clients connect to. Replace `_<backend.example.com>_` with the backend hostname and `_<8080>_` with the backend service port.
++
+The `curves` directive lists key exchange groups in preference order. `X25519MLKEM768` is the hybrid PQC group. `X25519` and `prime256v1` provide classical fallback.
++
+The `setuid` and `setgid` directives drop privileges to the `nobody` user after binding to the listen port.
++
+Setting `sessionCacheSize = 0` disables TLS session caching to maintain forward secrecy.
+
++
+[NOTE]
+====
+Do not set `output = /dev/stderr` in the configuration file. stunnel re-opens the output file after dropping privileges with `setuid`, which fails for `/dev/stderr` under systemd. In foreground mode, stunnel logs to the inherited stderr file descriptor automatically.
+====
+
+. Create a systemd service unit for stunnel:
++
+[subs="+quotes"]
+----
+# *vi /etc/systemd/system/stunnel-pqc.service*
+----
++
+[subs="+quotes"]
+----
+[Unit]
+Description=PQC stunnel TLS proxy
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/stunnel /etc/stunnel/stunnel.conf
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+----
+
+. Enable and start the stunnel service:
++
+[subs="+quotes"]
+----
+# *systemctl daemon-reload*
+# *systemctl enable --now stunnel-pqc*
+----
+
+. Open the firewall port:
++
+[subs="+quotes"]
+----
+# *firewall-cmd --permanent --add-port=_<8445>_/tcp*
+# *firewall-cmd --reload*
+----
++
+Replace `_<8445>_` with the port configured in the `accept` directive.
+
+.Verification
+
+* Verify that the proxy negotiates PQC key exchange:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<proxy.example.com>_:_<8445>_ -groups X25519MLKEM768 </dev/null 2>&1 | grep "Negotiated TLS1.3 group"*
+----
++
+[literal,subs="+quotes"]
+----
+Negotiated TLS1.3 group: X25519MLKEM768
+----
+
+* Verify end-to-end connectivity through the proxy by using a protocol-appropriate client. For example, to test an LDAP backend:
++
+[subs="+quotes"]
+----
+$ *ldapsearch -H ldaps://_<proxy.example.com>_:_<8445>_ -x -b "dc=example,dc=com" "(uid=testuser)"*
+----
+
+* Check the stunnel service status:
++
+[subs="+quotes"]
+----
+# *systemctl status stunnel-pqc*
+----
+
+== Multiple service sections
+
+You can protect multiple backend services with a single stunnel instance. Add additional sections to `/etc/stunnel/stunnel.conf`:
+
+[subs="+quotes"]
+----
+[ldaps-pqc]
+accept = 8636
+connect = _<ldap-server.example.com>_:389
+cert = /etc/stunnel/certs/proxy.crt
+key = /etc/stunnel/certs/proxy.key
+sslVersion = TLSv1.3
+curves = X25519MLKEM768:X25519:prime256v1
+sessionCacheSize = 0
+
+[database-pqc]
+accept = 8543
+connect = _<db-server.example.com>_:5432
+cert = /etc/stunnel/certs/proxy.crt
+key = /etc/stunnel/certs/proxy.key
+sslVersion = TLSv1.3
+curves = X25519MLKEM768:X25519:prime256v1
+sessionCacheSize = 0
+----
+
+Each section defines a separate listener that proxies to a different backend.
+
+[role="_additional-resources"]
+.Additional resources
+* xref:verifying-pqc-negotiation-on-proxy-connections[Verifying PQC negotiation on proxy connections]
+* xref:enabling-pqc-only-strict-mode[Enabling PQC-only strict mode]
+* xref:troubleshooting-pqc-reverse-proxies[Troubleshooting PQC reverse proxies]

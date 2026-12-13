@@ -1,0 +1,179 @@
+:_newdoc-version: 2.18.3
+:_template-generated: 2026-12-13
+
+:_mod-docs-content-type: PROCEDURE
+
+[id="automating-attestation-checks-before-certificate-issuance"]
+= Automate attestation checks before certificate issuance
+
+[role="_abstract"]
+Tie the proxy's TLS certificate lifecycle to its attestation status so that a proxy cannot renew its certificate unless it passes integrity verification. This creates a trust-dependent lifecycle where the identity pillar (IdM certificate) depends on the integrity pillar (Keylime attestation).
+
+NOTE: This procedure integrates Keylime attestation with certmonger certificate renewal. The integration pattern described here is a Technology Preview.
+
+.Prerequisites
+
+* The proxy node is enrolled with both IdM/FreeIPA and Keylime.
+* The `certmonger` service is managing the proxy's TLS certificate with automatic renewal.
+* The `keylime` tenant CLI is available on the proxy node.
+* The Keylime agent UUID is stored at `/var/lib/keylime/secure/unzipped/uuid` on the proxy node.
+
+.Procedure
+
+. Create a pre-renewal hook script that checks attestation status before certmonger proceeds with certificate renewal. Write the script to `/etc/certmonger/pre-save.d/check-attestation.sh`:
++
+[subs="+quotes"]
+----
+# *cat > /etc/certmonger/pre-save.d/check-attestation.sh << 'SCRIPT'*
+#!/bin/bash
+# Check Keylime attestation status before allowing certificate renewal.
+# Exit 0 = attestation valid, proceed with renewal.
+# Exit non-zero = attestation failed, block renewal.
+
+AGENT_UUID=$(cat /var/lib/keylime/secure/unzipped/uuid 2>/dev/null)
+if [[ -z "$AGENT_UUID" ]]; then
+    logger -t certmonger-attestation "No Keylime agent UUID found. Blocking certificate renewal."
+    exit 1
+fi
+
+ATTESTATION_OUTPUT=$(keylime_tenant -c status \
+    -t 127.0.0.1 \
+    --uuid "$AGENT_UUID" 2>&1)
+
+if echo "$ATTESTATION_OUTPUT" | grep -q '"operational_state": "Get Quote"'; then
+    logger -t certmonger-attestation "Attestation passed for $AGENT_UUID. Allowing certificate renewal."
+    exit 0
+fi
+
+logger -t certmonger-attestation "Attestation FAILED for $AGENT_UUID. Blocking certificate renewal."
+exit 1
+SCRIPT
+# *chmod 0750 /etc/certmonger/pre-save.d/check-attestation.sh*
+----
+
+. Verify that certmonger recognizes the pre-save hook directory:
++
+[subs="+quotes"]
+----
+# *ls -la /etc/certmonger/pre-save.d/*
+----
++
+[literal,subs="+quotes"]
+----
+-rwxr-x---. 1 root root ... check-attestation.sh
+----
+
+. Test the hook manually to confirm it returns the expected exit code:
++
+[subs="+quotes"]
+----
+# */etc/certmonger/pre-save.d/check-attestation.sh; echo "Exit code: $?"*
+----
++
+[literal,subs="+quotes"]
+----
+Exit code: 0
+----
++
+An exit code of `0` indicates attestation passed. An exit code of `1` indicates attestation failed.
+
+. If the proxy TLS certificate is already tracked by certmonger, verify its status:
++
+[subs="+quotes"]
+----
+# *getcert list -d /etc/pki/tls*
+----
++
+Confirm the certificate tracking entry shows the correct CA and renewal parameters.
+
+. If the certificate is not yet tracked, request a certificate from IdM and configure automatic renewal:
++
+[subs="+quotes"]
+----
+# *ipa-getcert request \*
+    *-K HTTP/_<proxy-fqdn>_@_<REALM>_ \*
+    *-k /etc/pki/tls/private/proxy.key \*
+    *-f /etc/pki/tls/certs/proxy.crt \*
+    *-D _<proxy-fqdn>_ \*
+    *-C "systemctl reload _<proxy-service>_"*
+----
++
+* Replace `_<proxy-fqdn>_` with the fully qualified domain name of the proxy.
+* Replace `_<REALM>_` with your Kerberos realm name.
+* Replace `_<proxy-service>_` with `nginx`, `haproxy`, or `stunnel` depending on your proxy pattern.
++
+The `-C` option specifies a post-renewal command that reloads the proxy service to pick up the new certificate.
+
+.Verification
+
+* Simulate a failed attestation by temporarily stopping the Keylime agent, then trigger a certificate renewal:
++
+[subs="+quotes"]
+----
+# *systemctl stop keylime_agent*
+# */etc/certmonger/pre-save.d/check-attestation.sh; echo "Exit code: $?"*
+----
++
+[literal,subs="+quotes"]
+----
+Exit code: 1
+----
+
+* Restart the Keylime agent and verify the hook passes:
++
+[subs="+quotes"]
+----
+# *systemctl start keylime_agent*
+# */etc/certmonger/pre-save.d/check-attestation.sh; echo "Exit code: $?"*
+----
++
+[literal,subs="+quotes"]
+----
+Exit code: 0
+----
+
+* Check the system log for attestation hook messages:
++
+[subs="+quotes"]
+----
+# *journalctl -t certmonger-attestation --no-pager -n 10*
+----
+
+== How the trust-dependent lifecycle works
+
+The attestation-gated certificate renewal creates a feedback loop between the three roots of trust:
+
+. The proxy is built as a sealed bootc image (build-time integrity).
+. The proxy boots and the Keylime agent registers with the verifier (runtime integrity).
+. The Keylime verifier continuously polls TPM quotes and IMA logs.
+. When the TLS certificate approaches expiry, certmonger triggers renewal.
+. The pre-save hook queries the local Keylime agent status.
+. If attestation passes, certmonger proceeds with renewal and the proxy continues serving PQC TLS connections.
+. If attestation fails, certmonger blocks renewal. The certificate eventually expires, and the proxy stops accepting TLS connections.
+
+This means a compromised proxy cannot silently renew its certificate and continue operating. The integrity failure propagates to an identity failure, which propagates to a transit failure. All three pillars are interconnected.
+
+== Configuring a quarantine action on attestation failure
+
+For immediate response to attestation failure rather than waiting for certificate expiry, configure a Keylime revocation action that removes the proxy from service:
+
+[subs="+quotes"]
+----
+# *cat > /etc/keylime/scripts/quarantine-proxy.sh << 'SCRIPT'*
+#!/bin/bash
+logger -t keylime-quarantine "Quarantining proxy. Attestation failed."
+# Stop the proxy service immediately
+systemctl stop _<proxy-service>_
+# Optionally notify a monitoring system
+# curl -X POST http://_<alertmanager>_/api/v1/alerts -d '...'
+SCRIPT
+# *chmod 0750 /etc/keylime/scripts/quarantine-proxy.sh*
+----
+
+Replace `_<proxy-service>_` with `nginx`, `haproxy`, or `stunnel`.
+
+[role="_additional-resources"]
+.Additional resources
+* `getcert(1)` man page on your system
+* `certmonger(8)` man page on your system
+* link:https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/managing_certificates_in_idm/[Managing certificates in IdM]

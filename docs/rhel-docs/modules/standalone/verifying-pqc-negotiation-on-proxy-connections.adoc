@@ -1,0 +1,135 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="verifying-pqc-negotiation-on-proxy-connections"]
+= Verify PQC negotiation on proxy connections
+
+[role="_abstract"]
+Confirm that your PQC proxy correctly negotiates hybrid post-quantum key exchange with connecting clients. Verification ensures that the ML-KEM algorithm is active and that classical fallback operates as expected for clients that do not support PQC.
+
+.Prerequisites
+
+* A PQC proxy is configured and running.
+* The `openssl` package is installed on the test client for TLS verification.
+* The `openssh-clients` package is installed on the test client for SSH verification.
+
+== Verifying TLS proxy connections (nginx, HAProxy, stunnel)
+
+. Verify that the proxy negotiates the hybrid PQC group:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<proxy.example.com>_:_<443>_ -groups X25519MLKEM768 </dev/null 2>&1 | grep -E "(Negotiated TLS1.3 group|Peer signature type)"*
+----
++
+[literal,subs="+quotes"]
+----
+Negotiated TLS1.3 group: X25519MLKEM768
+Peer signature type: ECDSA
+----
++
+`X25519MLKEM768` confirms hybrid PQC key exchange. `ECDSA` indicates the server certificate uses a classical signature algorithm, which is expected.
+
+. Verify that classical fallback works for clients that do not support PQC:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<proxy.example.com>_:_<443>_ -groups X25519 </dev/null 2>&1 | grep "Server Temp Key"*
+----
++
+[literal,subs="+quotes"]
+----
+Server Temp Key: X25519, 253 bits
+----
++
+`X25519` confirms that the proxy accepted a classical key exchange from the client. If you have enabled strict mode, this connection is rejected.
+
+. Verify the full TLS connection details:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<proxy.example.com>_:_<443>_ </dev/null 2>&1 | grep -E "(Protocol|Cipher|Negotiated)"*
+----
++
+[literal,subs="+quotes"]
+----
+Protocol  : TLSv1.3
+Cipher    : TLS_AES_256_GCM_SHA384
+Negotiated TLS1.3 group: X25519MLKEM768
+----
+
+== Verifying SSH bastion connections
+
+. Connect to the bastion with verbose output to observe the key exchange algorithm:
++
+[subs="+quotes"]
+----
+$ *ssh -vvv _<bastion.example.com>_ 2>&1 | grep "kex:"*
+----
++
+[literal,subs="+quotes"]
+----
+debug1: kex: algorithm: mlkem768x25519-sha256
+----
++
+`mlkem768x25519-sha256` confirms hybrid PQC key exchange.
+
+. Verify that sntrup761 fallback works for OpenSSH 9.x clients:
++
+[subs="+quotes"]
+----
+$ *ssh -o KexAlgorithms=sntrup761x25519-sha512@openssh.com -vvv _<bastion.example.com>_ 2>&1 | grep "kex:"*
+----
++
+[literal,subs="+quotes"]
+----
+debug1: kex: algorithm: sntrup761x25519-sha512@openssh.com
+----
+
+. Verify that classical fallback works:
++
+[subs="+quotes"]
+----
+$ *ssh -o KexAlgorithms=curve25519-sha256 -vvv _<bastion.example.com>_ 2>&1 | grep "kex:"*
+----
++
+[literal,subs="+quotes"]
+----
+debug1: kex: algorithm: curve25519-sha256
+----
++
+If you have enabled strict mode, this connection is rejected.
+
+== Interpreting results
+
+.PQC negotiation verification results
+[cols="2,2,1",options="header"]
+|===
+| Observed value
+| Meaning
+| Action
+
+| `X25519MLKEM768`
+| Hybrid PQC key exchange is active
+| No action needed
+
+| `X25519` or `prime256v1`
+| Classical key exchange, PQC not negotiated
+| Check client PQC support and proxy `curves` configuration
+
+| `mlkem768x25519-sha256`
+| Hybrid PQC SSH key exchange is active
+| No action needed
+
+| `sntrup761x25519-sha512`
+| Legacy PQC fallback, ML-KEM not negotiated
+| Upgrade client to OpenSSH 10.2 or later for ML-KEM
+
+| Connection refused or handshake failure
+| Client does not support any offered group
+| Check crypto policy and OpenSSL version on both sides
+|===
+
+[role="_additional-resources"]
+.Additional resources
+* xref:troubleshooting-pqc-reverse-proxies[Troubleshooting PQC reverse proxies]
+* xref:enabling-pqc-only-strict-mode[Enabling PQC-only strict mode]

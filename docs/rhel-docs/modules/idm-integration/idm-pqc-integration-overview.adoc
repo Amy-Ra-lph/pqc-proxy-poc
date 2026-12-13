@@ -1,0 +1,99 @@
+:_mod-docs-content-type: CONCEPT
+
+[id="idm-pqc-integration-overview"]
+= Post-quantum cryptography and IdM traffic protection
+
+[role="_abstract"]
+Identity Management (IdM) relies on Kerberos and LDAP protocols that use classical key exchange algorithms vulnerable to quantum computing attacks. By deploying PQC proxies, you can protect IdM traffic against harvest-now-decrypt-later (HNDL) threats without modifying legacy enrolled clients.
+
+While the Kerberos protocol uses AES symmetric encryption for session keys, authentication tickets, and FAST armor, the TLS transport layer that carries LDAP, HTTPS, and certificate operations between clients and IdM servers uses classical Diffie-Hellman or ECDH key exchange. An adversary capturing this traffic today can recover directory contents, administrative operations, and certificate material when a cryptographically relevant quantum computer becomes available.
+
+== Quantum-safe and quantum-vulnerable IdM components
+
+The following table summarizes which IdM components are already quantum-safe and which require PQC protection.
+
+.IdM components that are already quantum-safe
+[cols="1,1,1",options="header"]
+|===
+|Component
+|Why it is safe
+|Notes
+
+|Password-based Kerberos pre-authentication
+|AES symmetric key derived from password
+|Key never traverses the network
+
+|Service tickets (TGS-REP)
+|AES-256 session keys, symmetric encryption
+|Encrypted to service keytab
+
+|FAST armor
+|Symmetric tunnel inside Kerberos
+|Protects the pre-authentication exchange
+
+|Kerberos AP-REQ and AP-REP
+|Symmetric session key encryption
+|Already quantum-resistant
+|===
+
+.IdM components that are quantum-vulnerable
+[cols="1,1,1,1",options="header"]
+|===
+|Component
+|Protocol
+|Port
+|Vulnerability
+
+|LDAPS to 389 Directory Server
+|TLS 1.2/1.3
+|636
+|Classical ECDH or DHE key exchange. HNDL recovers directory contents.
+
+|HTTPS to IdM web UI
+|TLS 1.2/1.3
+|443
+|Classical key exchange. HNDL recovers administrative operations.
+
+|StartTLS on LDAP
+|TLS over LDAP
+|389
+|Same as LDAPS.
+
+|PKINIT certificate-based pre-authentication
+|Kerberos with RSA or DH
+|88
+|RSA key transport or DH key agreement. HNDL recovers the PKINIT session.
+
+|Dogtag CMP, SCEP, and REST
+|TLS 1.2/1.3
+|8443
+|Classical key exchange. HNDL recovers certificate enrollment operations.
+
+|KDC replication (GSSAPI over TLS)
+|TLS between replicas
+|636
+|Replica-to-replica synchronization over classical TLS.
+|===
+
+== The service principal name mismatch problem
+
+HTTP services that use SPNEGO (Kerberos in HTTP) through a TLS-terminating proxy face a fundamental identity mismatch. The client obtains a Kerberos service ticket encrypted to the backend service principal, but the proxy terminates TLS using its own identity. The proxy cannot decrypt the SPNEGO token because the token is encrypted to the backend, not to the proxy.
+
+This problem is not specific to PQC, but PQC proxying makes it unavoidable. The proxy must terminate TLS to upgrade the key exchange to PQC, which means it must also handle the Kerberos identity layer.
+
+== Three integration patterns
+
+You can protect IdM traffic with PQC by using one of the following patterns:
+
+Transport tunnel (stunnel):: Deploy stunnel on the IdM server and on a centralized tunnel proxy. All IdM protocols run unchanged inside the PQC tunnel. This is the simplest pattern and avoids the SPN mismatch problem entirely because stunnel operates at the TCP layer. See xref:configuring-stunnel-transport-tunnels-for-idm[Configure stunnel transport tunnels for IdM].
+
+Kerberos-aware reverse proxy (S4U2Proxy):: Deploy an Apache HTTP Server reverse proxy with `mod_auth_gssapi` and S4U2Proxy constrained delegation. The proxy authenticates clients using Kerberos, obtains a delegated credential, and forwards requests to the backend. This pattern solves the SPN mismatch problem and adds PQC TLS on the client-facing side. See xref:configuring-s4u2proxy-constrained-delegation-for-pqc-proxies[Configure S4U2Proxy constrained delegation for PQC proxies].
+
+Post-quantum certificates (ML-DSA via RHCS):: Use Red Hat Certificate System to issue certificates with the ML-DSA post-quantum signature algorithm. This provides quantum-safe authentication in addition to quantum-safe key exchange. See xref:requesting-certificates-from-idm-for-pqc-proxies[Request certificates from IdM for PQC proxies].
+
+[role="_additional-resources"]
+.Additional resources
+* xref:configuring-stunnel-transport-tunnels-for-idm[Configure stunnel transport tunnels for IdM]
+* xref:configuring-s4u2proxy-constrained-delegation-for-pqc-proxies[Configure S4U2Proxy constrained delegation for PQC proxies]
+* xref:requesting-certificates-from-idm-for-pqc-proxies[Request certificates from IdM for PQC proxies]
+* xref:post-quantum-cryptography-algorithms-in-openssl[Post-quantum cryptography algorithms in OpenSSL]

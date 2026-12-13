@@ -1,0 +1,111 @@
+:_mod-docs-content-type: REFERENCE
+
+[id="troubleshooting-pqc-reverse-proxies"]
+= Troubleshooting PQC reverse proxies
+
+[role="_abstract"]
+Diagnose and resolve common issues with PQC reverse proxy deployments. The following table lists symptoms, causes, and solutions for problems that you might encounter.
+
+== Common issues
+
+.PQC reverse proxy troubleshooting
+[cols="2,2,3",options="header"]
+|===
+| Symptom
+| Cause
+| Solution
+
+| `openssl s_client` negotiates `X25519` instead of `X25519MLKEM768`
+| OpenSSL on the client does not support ML-KEM, or the client is not requesting PQC groups
+| Verify the client OpenSSL version is 3.5 or later: `openssl version`. Explicitly request the PQC group: `openssl s_client -groups X25519MLKEM768`.
+
+| `openssl s_client` fails with "no suitable key share"
+| The proxy is in strict mode and the client does not support `X25519MLKEM768`
+| Use the hybrid configuration with classical fallback, or upgrade the client to support ML-KEM.
+
+| `openssl list -kem-algorithms` does not show `X25519MLKEM768`
+| OpenSSL version is older than 3.5, or the crypto policy disables PQC groups
+| Upgrade to OpenSSL 3.5 or later. On RHEL 9.8, run `update-crypto-policies --set DEFAULT:PQ`.
+
+| stunnel fails with "Cannot open log file: /dev/stderr"
+| The `output` directive is set to `/dev/stderr` in the configuration file, which stunnel cannot re-open after dropping privileges with `setuid`
+| Remove the `output` directive from `/etc/stunnel/stunnel.conf`. In foreground mode, stunnel logs to the inherited stderr file descriptor automatically.
+
+| nginx returns "502 Bad Gateway"
+| SELinux is blocking nginx from connecting to the backend network port
+| Run `setsebool -P httpd_can_network_connect on` to allow nginx network connections.
+
+| HAProxy health check fails and marks backend as DOWN
+| The backend application does not respond to the configured health check request
+| Verify the backend is reachable from the proxy: `curl http://_<backend>_:_<port>_/`. Adjust the `option httpchk` and `http-check expect` directives in `/etc/haproxy/haproxy.cfg`.
+
+| Certificate SAN mismatch error in client
+| The TLS certificate does not include the hostname or IP address that the client uses to connect
+| Regenerate the certificate with the correct Subject Alternative Names. See xref:generating-tls-certificates-for-pqc-proxies[Generating TLS certificates for PQC proxies].
+
+| SELinux AVC denial on certificate files
+| Certificate files have incorrect SELinux context
+| Restore the correct SELinux labels: `restorecon -Rv /etc/pki/tls/`. For stunnel certificates in `/etc/stunnel/certs/`, apply the `cert_t` label: `semanage fcontext -a -t cert_t "/etc/stunnel/certs(/.*)?" && restorecon -Rv /etc/stunnel/certs/`.
+
+| SSH bastion rejects ML-KEM key exchange
+| OpenSSH version on the bastion is older than 10.2
+| Upgrade to OpenSSH 10.2 or later, which ships with RHEL 10.2 and later. OpenSSH 9.x supports `sntrup761` but not ML-KEM.
+
+| Firewall blocks proxy connections
+| The proxy listen port is not open in the firewall
+| Open the port: `firewall-cmd --permanent --add-port=_<port>_/tcp && firewall-cmd --reload`.
+
+| stunnel client-mode tunnel fails to connect
+| The server-side stunnel `connect` directive points to the TLS port instead of the plain-text port
+| Set the `connect` directive to the plain-text service port. For example, for LDAP use `connect = 127.0.0.1:389`, not `connect = 127.0.0.1:636`. stunnel has already terminated TLS; sending plain bytes to a TLS-expecting port fails.
+
+| Squid SSL bump fails with "SECURITY ALERT" in browser
+| The client does not trust the internal CA certificate that Squid uses for SSL bump
+| Distribute the CA certificate to the client and add it to the trust store: `cp ca-cert.pem /etc/pki/ca-trust/source/anchors/ && update-ca-trust`.
+|===
+
+== Collecting diagnostic information
+
+If you cannot resolve an issue by using the solutions above, collect the following information before requesting support:
+
+. OpenSSL version and available KEM algorithms:
++
+[subs="+quotes"]
+----
+$ *openssl version*
+$ *openssl list -kem-algorithms*
+----
+
+. Active crypto policy:
++
+[subs="+quotes"]
+----
+$ *update-crypto-policies --show*
+----
+
+. Proxy service status and recent log entries:
++
+[subs="+quotes"]
+----
+# *systemctl status _<service-name>_*
+# *journalctl -u _<service-name>_ --since "1 hour ago" --no-pager*
+----
+
+. SELinux denials related to the proxy:
++
+[subs="+quotes"]
+----
+# *ausearch -m AVC -ts recent | grep -i _<service-name>_*
+----
+
+. TLS handshake details:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<proxy.example.com>_:_<port>_ -groups X25519MLKEM768 -msg </dev/null 2>&1*
+----
+
+[role="_additional-resources"]
+.Additional resources
+* xref:verifying-pqc-negotiation-on-proxy-connections[Verifying PQC negotiation on proxy connections]
+* xref:prerequisites-for-pqc-reverse-proxies[Prerequisites for PQC reverse proxies]

@@ -1,0 +1,153 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="configuring-haproxy-as-a-pqc-reverse-proxy"]
+= Configure HAProxy as a PQC reverse proxy
+
+[role="_abstract"]
+Configure HAProxy to terminate TLS 1.3 connections with hybrid PQC key exchange and forward traffic to legacy backends. This pattern is best suited for environments that need load balancing, mixed HTTP and TCP proxying, or health-checked backend pools.
+
+.Prerequisites
+
+* RHEL 10.2 or later is installed on the proxy system.
+* The `haproxy` package version 3.5 or later is installed.
+* OpenSSL 3.5 or later is available on the system.
+* You have a combined PEM file that contains the proxy certificate, private key, and CA chain. See xref:generating-tls-certificates-for-pqc-proxies[Generating TLS certificates for PQC proxies].
+* You have `root` access to the proxy system.
+
+.Procedure
+
+. Create a backup of the existing HAProxy configuration:
++
+[subs="+quotes"]
+----
+# *cp /etc/haproxy/haproxy.cfg /etc/haproxy/haproxy.cfg.bak*
+----
+
+. Edit the HAProxy configuration file:
++
+[subs="+quotes"]
+----
+# *vi /etc/haproxy/haproxy.cfg*
+----
+
+. Replace or add the following configuration:
++
+[subs="+quotes"]
+----
+global
+    log stdout format raw local0 info
+    maxconn 256
+    ssl-default-bind-ciphersuites TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256
+    ssl-default-bind-options ssl-min-ver TLSv1.3 no-tls-tickets
+
+defaults
+    log     global
+    mode    http
+    option  httplog
+    timeout connect 5s
+    timeout client  30s
+    timeout server  30s
+
+frontend pqc_https
+    bind *:443 ssl crt /etc/haproxy/certs/proxy.pem curves X25519MLKEM768:X25519:secp256r1
+
+    stick-table type ip size 100k expire 30s store http_req_rate(10s)
+    http-request track-sc0 src
+    http-request deny deny_status 429 if { sc_http_req_rate(0) gt 20 }
+
+    http-response set-header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+    http-response set-header X-Content-Type-Options "nosniff"
+    http-response set-header X-Frame-Options "DENY"
+
+    http-response del-header Server
+
+    default_backend legacy_servers
+
+backend legacy_servers
+    option httpchk GET /
+    http-check expect status 200
+    server _<backend1>_ _<backend.example.com>_:_<8080>_ check inter 5s fall 3 rise 2
+----
++
+Replace `_<backend1>_` with a name for the backend server. Replace `_<backend.example.com>_` with the backend hostname and `_<8080>_` with the backend port.
++
+The `curves` parameter in the `bind` line lists key exchange groups in preference order. `X25519MLKEM768` is the hybrid PQC group.
++
+The `stick-table` and `http-request deny` lines implement rate limiting that denies requests when a client exceeds 20 requests in 10 seconds.
+
+. Create the certificate directory and set permissions:
++
+[subs="+quotes"]
+----
+# *mkdir -p /etc/haproxy/certs*
+# *chmod 0750 /etc/haproxy/certs*
+# *chown haproxy:haproxy /etc/haproxy/certs*
+----
+
+. Verify the HAProxy configuration:
++
+[subs="+quotes"]
+----
+# *haproxy -c -f /etc/haproxy/haproxy.cfg*
+----
++
+[literal,subs="+quotes"]
+----
+Configuration file is valid
+----
+
+. Enable and start the HAProxy service:
++
+[subs="+quotes"]
+----
+# *systemctl enable --now haproxy*
+----
+
+. Open the firewall port for HTTPS:
++
+[subs="+quotes"]
+----
+# *firewall-cmd --permanent --add-service=https*
+# *firewall-cmd --reload*
+----
+
+. If SELinux is in enforcing mode, allow HAProxy to connect to backend network ports:
++
+[subs="+quotes"]
+----
+# *setsebool -P haproxy_connect_any on*
+----
+
+.Verification
+
+* Verify that the proxy negotiates PQC key exchange:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<proxy.example.com>_:443 -groups X25519MLKEM768 </dev/null 2>&1 | grep "Negotiated TLS1.3 group"*
+----
++
+[literal,subs="+quotes"]
+----
+Negotiated TLS1.3 group: X25519MLKEM768
+----
+
+* Verify that the proxy forwards requests and the backend health check passes:
++
+[subs="+quotes"]
+----
+$ *curl -s --cacert /etc/pki/tls/certs/ca-chain.crt https://_<proxy.example.com>_/*
+----
+
+* Check HAProxy statistics for backend health:
++
+[subs="+quotes"]
+----
+# *echo "show stat" | socat stdio /var/lib/haproxy/stats | cut -d, -f1,2,18*
+----
+
+[role="_additional-resources"]
+.Additional resources
+* xref:verifying-pqc-negotiation-on-proxy-connections[Verifying PQC negotiation on proxy connections]
+* xref:enabling-pqc-only-strict-mode[Enabling PQC-only strict mode]
+* xref:troubleshooting-pqc-reverse-proxies[Troubleshooting PQC reverse proxies]

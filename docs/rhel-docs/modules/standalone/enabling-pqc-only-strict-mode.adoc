@@ -1,0 +1,101 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="enabling-pqc-only-strict-mode"]
+= Enable PQC-only strict mode
+
+[role="_abstract"]
+Remove classical key exchange fallbacks from your PQC proxy so that clients must support ML-KEM to establish a connection. Use strict mode when compliance requirements mandate PQC-only key exchange, such as CNSA 2.0 target timelines, or when all clients in your environment support PQC.
+
+[NOTE]
+====
+Strict mode breaks connectivity for clients that do not support ML-KEM key exchange. Verify that all connecting clients support PQC before enabling strict mode. Use the default hybrid configuration during transitional deployments.
+====
+
+.Prerequisites
+
+* You have a working PQC proxy configured with the default hybrid settings.
+* All clients that connect to the proxy support `X25519MLKEM768` key exchange (for TLS proxies) or `mlkem768x25519-sha256` (for SSH bastion).
+
+.Procedure
+
+. For nginx, edit `/etc/nginx/conf.d/pqc-proxy.conf` and change the `ssl_ecdh_curve` directive to list only the PQC group:
++
+[subs="+quotes"]
+----
+ssl_ecdh_curve X25519MLKEM768;
+----
++
+Remove `X25519` and `prime256v1` from the list.
+
+. For HAProxy, edit `/etc/haproxy/haproxy.cfg` and change the `curves` parameter in the `bind` line:
++
+[subs="+quotes"]
+----
+bind *:443 ssl crt /etc/haproxy/certs/proxy.pem curves X25519MLKEM768
+----
++
+Remove `X25519` and `secp256r1` from the list.
+
+. For stunnel, edit `/etc/stunnel/stunnel.conf` and change the `curves` directive:
++
+[subs="+quotes"]
+----
+curves = X25519MLKEM768
+----
++
+Remove `X25519` and `prime256v1` from the list.
+
+. For the SSH bastion, edit `/etc/ssh/sshd_config.d/40-pqc-bastion.conf` and change the `KexAlgorithms` directive:
++
+[subs="+quotes"]
+----
+KexAlgorithms mlkem768x25519-sha256
+----
++
+Remove `sntrup761x25519-sha512@openssh.com`, `curve25519-sha256`, and `curve25519-sha256@libssh.org` from the list.
+
+. Restart or reload the proxy service:
++
+[subs="+quotes"]
+----
+# *systemctl reload _<service-name>_*
+----
++
+Replace `_<service-name>_` with `nginx`, `haproxy`, `stunnel-pqc`, or `sshd`.
+
+.Verification
+
+* Verify that a PQC client connects successfully:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<proxy.example.com>_:443 -groups X25519MLKEM768 </dev/null 2>&1 | grep "Negotiated TLS1.3 group"*
+----
++
+[literal,subs="+quotes"]
+----
+Negotiated TLS1.3 group: X25519MLKEM768
+----
+
+* Verify that a classical-only client is rejected:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<proxy.example.com>_:443 -groups X25519 </dev/null 2>&1 | grep -i "handshake"*
+----
++
+The connection must fail with a handshake error. This confirms that classical fallback is disabled.
+
+* For the SSH bastion, verify that ML-KEM is required:
++
+[subs="+quotes"]
+----
+$ *ssh -o KexAlgorithms=curve25519-sha256 _<bastion.example.com>_ 2>&1*
+----
++
+The connection must fail because the bastion no longer offers classical key exchange.
+
+[role="_additional-resources"]
+.Additional resources
+* xref:pqc-reverse-proxy-overview[PQC reverse proxy overview]
+* xref:verifying-pqc-negotiation-on-proxy-connections[Verifying PQC negotiation on proxy connections]

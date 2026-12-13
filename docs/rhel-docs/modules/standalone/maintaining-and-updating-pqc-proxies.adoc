@@ -1,0 +1,197 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="maintaining-and-updating-pqc-proxies"]
+= Maintain and update PQC proxies
+
+[role="_abstract"]
+Keep your PQC reverse proxies operational and secure by renewing certificates, applying system updates, and monitoring PQC negotiation in production. This procedure covers both traditional RHEL installations and bootc image deployments.
+
+.Prerequisites
+
+* A PQC proxy is deployed and operational.
+* You have `root` access to the proxy system.
+
+== Renewing certificates
+
+Renew proxy TLS certificates before they expire. If you use `certmonger` for automatic renewal, verify the tracking status periodically.
+
+. Check the certificate expiration date:
++
+[subs="+quotes"]
+----
+$ *openssl x509 -enddate -noout -in /etc/pki/tls/certs/proxy.crt*
+----
++
+[literal,subs="+quotes"]
+----
+notAfter=Dec 13 00:00:00 2027 GMT
+----
+
+. If you use `certmonger`, verify the tracking status:
++
+[subs="+quotes"]
+----
+# *ipa-getcert list -f /etc/pki/tls/certs/proxy.crt*
+----
++
+The status must show `MONITORING`. If it shows `CA_UNREACHABLE` or `ERROR`, investigate the CA connectivity.
+
+. If you manage certificates manually, generate a new CSR and submit it to your CA when the certificate is within 30 days of expiration. After receiving the new certificate:
++
+[subs="+quotes"]
+----
+# *cp _<new-proxy.crt>_ /etc/pki/tls/certs/proxy.crt*
+# *chmod 0644 /etc/pki/tls/certs/proxy.crt*
+----
++
+For HAProxy, regenerate the combined PEM file:
++
+[subs="+quotes"]
+----
+# *cat /etc/pki/tls/certs/proxy.crt /etc/pki/tls/private/proxy.key /etc/pki/tls/certs/ca-chain.crt > /etc/haproxy/certs/proxy.pem*
+----
+
+. Reload the proxy service to pick up the new certificate:
++
+[subs="+quotes"]
+----
+# *systemctl reload _<service-name>_*
+----
+
+== Applying system updates
+
+=== Traditional RHEL installations
+
+. Check for available updates:
++
+[subs="+quotes"]
+----
+# *dnf check-update*
+----
+
+. Apply updates:
++
+[subs="+quotes"]
+----
+# *dnf update -y*
+----
+
+. After updating OpenSSL or the proxy package, restart the proxy service:
++
+[subs="+quotes"]
+----
+# *systemctl restart _<service-name>_*
+----
+
+. Verify that PQC negotiation still works after the update:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<proxy.example.com>_:_<port>_ -groups X25519MLKEM768 </dev/null 2>&1 | grep "Negotiated TLS1.3 group"*
+----
+
+=== bootc image deployments
+
+. Check for available image updates:
++
+[subs="+quotes"]
+----
+# *bootc upgrade --check*
+----
+
+. Apply the update:
++
+[subs="+quotes"]
+----
+# *bootc upgrade*
+# *systemctl reboot*
+----
+
+. If the update causes issues, roll back:
++
+[subs="+quotes"]
+----
+# *bootc rollback*
+# *systemctl reboot*
+----
+
+== Verifying crypto policy after updates
+
+System updates can change the crypto policy or its contents. After an update, verify that PQC algorithms remain available:
+
+. Confirm the active crypto policy:
++
+[subs="+quotes"]
+----
+$ *update-crypto-policies --show*
+----
++
+The policy must be `DEFAULT` on RHEL 10.2 or later, which includes PQC groups.
+
+. Confirm that ML-KEM is available:
++
+[subs="+quotes"]
+----
+$ *openssl list -kem-algorithms | grep MLKEM*
+----
+
+== Monitoring PQC negotiation in production
+
+Monitor proxy logs to verify that clients negotiate PQC key exchange in production.
+
+=== nginx
+
+Enable the `$ssl_curves` variable in the access log format to record the negotiated group:
+
+[subs="+quotes"]
+----
+log_format pqc_log '$remote_addr - $remote_user [$time_local] '
+                   '"$request" $status $body_bytes_sent '
+                   '"$ssl_curves" "$ssl_protocol" "$ssl_cipher"';
+
+access_log /var/log/nginx/pqc-access.log pqc_log;
+----
+
+=== HAProxy
+
+HAProxy logs the SSL frontend details when `option httplog` is set. Check the logs for the negotiated cipher suite:
+
+[subs="+quotes"]
+----
+# *journalctl -u haproxy --since "1 hour ago" | grep -i ssl*
+----
+
+=== stunnel
+
+stunnel in `debug = info` mode logs the negotiated TLS parameters for each connection:
+
+[subs="+quotes"]
+----
+# *journalctl -u stunnel-pqc --since "1 hour ago" | grep -i "negotiated"*
+----
+
+=== SSH bastion
+
+The SSH server logs key exchange details at `LogLevel VERBOSE`:
+
+[subs="+quotes"]
+----
+# *journalctl -u sshd --since "1 hour ago" | grep "kex"*
+----
+
+.Verification
+
+* Verify the proxy service is healthy:
++
+[subs="+quotes"]
+----
+# *systemctl is-active _<service-name>_*
+----
+
+* Verify PQC negotiation is active as described in xref:verifying-pqc-negotiation-on-proxy-connections[Verifying PQC negotiation on proxy connections].
+
+[role="_additional-resources"]
+.Additional resources
+* xref:deploying-pqc-proxies-as-bootc-images[Deploying PQC proxies as bootc images]
+* xref:troubleshooting-pqc-reverse-proxies[Troubleshooting PQC reverse proxies]
+* xref:generating-tls-certificates-for-pqc-proxies[Generating TLS certificates for PQC proxies]

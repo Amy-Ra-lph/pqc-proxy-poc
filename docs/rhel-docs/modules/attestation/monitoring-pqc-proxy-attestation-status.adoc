@@ -1,0 +1,229 @@
+:_newdoc-version: 2.18.3
+:_template-generated: 2026-12-13
+
+:_mod-docs-content-type: PROCEDURE
+
+[id="monitoring-pqc-proxy-attestation-status"]
+= Monitor PQC proxy attestation status
+
+[role="_abstract"]
+Set up ongoing monitoring for the attestation status of your PQC proxy fleet. Continuous monitoring ensures that you detect integrity failures promptly and can respond before a compromised proxy processes sensitive traffic.
+
+.Prerequisites
+
+* Your PQC proxy nodes are enrolled with Keylime. See xref:enrolling-pqc-proxies-with-keylime[Enroll PQC proxies with Keylime].
+* The `keylime` tenant CLI is installed on the monitoring host.
+* You have a list of proxy node IP addresses and their Keylime agent UUIDs.
+
+.Procedure
+
+. Check the attestation status of a single proxy node:
++
+[subs="+quotes"]
+----
+# *keylime_tenant -c status \*
+    *-t _<proxy-ip-address>_ \*
+    *--uuid _<agent-uuid>_*
+----
++
+[literal,subs="+quotes"]
+----
+{
+    "operational_state": "Get Quote",
+    "v": "2f8dAI...",
+    "ip": "10.0.1.50",
+    "port": 9002,
+    ...
+}
+----
++
+The `"operational_state"` field indicates the current attestation state.
+
+. Interpret the operational state values:
++
+.Keylime operational state values
+[cols="1,2,1",options="header"]
+|===
+| State | Meaning | Action required
+
+| `Get Quote`
+| Agent is enrolled, verifier is actively polling and quotes are valid
+| None. Proxy is healthy.
+
+| `Provide V`
+| Agent is in the process of providing its identity key to the verifier
+| Wait. This is a transient state during enrollment.
+
+| `Failed`
+| TPM quote or IMA measurement failed verification
+| Investigate immediately. The proxy may be compromised or the runtime policy may need updating.
+
+| `Invalid Quote`
+| The TPM quote signature is invalid or the PCR values do not match
+| Investigate. Possible TPM failure, firmware update, or image tampering.
+
+| `Tenant Quote Failed`
+| The tenant-initiated quote request failed
+| Check network connectivity between the verifier and the agent.
+|===
+
+. Create a monitoring script that checks all proxy nodes and reports failures. Write the script to `/usr/local/bin/check-pqc-proxy-attestation.sh`:
++
+[subs="+quotes"]
+----
+# *cat > /usr/local/bin/check-pqc-proxy-attestation.sh << 'SCRIPT'*
+#!/bin/bash
+# Check attestation status of all PQC proxy nodes.
+# Configuration: one "IP UUID" pair per line in /etc/keylime/proxy-inventory.conf
+
+INVENTORY="/etc/keylime/proxy-inventory.conf"
+FAILURES=0
+
+while read -r PROXY_IP AGENT_UUID; do
+    [[ -z "$PROXY_IP" || "$PROXY_IP" == \#* ]] && continue
+
+    STATUS=$(keylime_tenant -c status -t "$PROXY_IP" --uuid "$AGENT_UUID" 2>&1)
+    STATE=$(echo "$STATUS" | grep -o '"operational_state": "[^"]*"' | cut -d'"' -f4)
+
+    if [[ "$STATE" != "Get Quote" ]]; then
+        logger -t pqc-attestation-monitor "FAILED: Proxy $PROXY_IP (UUID $AGENT_UUID) state=$STATE"
+        echo "FAILED: $PROXY_IP ($AGENT_UUID) - state: $STATE"
+        FAILURES=$((FAILURES + 1))
+    fi
+done < "$INVENTORY"
+
+if [[ $FAILURES -eq 0 ]]; then
+    logger -t pqc-attestation-monitor "All PQC proxies passed attestation."
+    echo "OK: All proxies passed attestation."
+fi
+
+exit $FAILURES
+SCRIPT
+# *chmod 0750 /usr/local/bin/check-pqc-proxy-attestation.sh*
+----
+
+. Create the proxy inventory file:
++
+[subs="+quotes"]
+----
+# *cat > /etc/keylime/proxy-inventory.conf << 'EOF'*
+# PQC proxy attestation inventory
+# Format: IP_ADDRESS AGENT_UUID
+_<proxy-1-ip>_ _<proxy-1-uuid>_
+_<proxy-2-ip>_ _<proxy-2-uuid>_
+EOF
+----
++
+Replace the placeholder values with the actual IP addresses and UUIDs of your proxy nodes.
+
+. Create a systemd timer that runs the monitoring script every 5 minutes:
++
+[subs="+quotes"]
+----
+# *cat > /etc/systemd/system/pqc-attestation-monitor.service << 'EOF'*
+[Unit]
+Description=PQC proxy attestation status check
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/check-pqc-proxy-attestation.sh
+EOF
+
+# *cat > /etc/systemd/system/pqc-attestation-monitor.timer << 'EOF'*
+[Unit]
+Description=Run PQC proxy attestation check every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+----
+
+. Enable and start the timer:
++
+[subs="+quotes"]
+----
+# *systemctl daemon-reload*
+# *systemctl enable --now pqc-attestation-monitor.timer*
+----
+
+. Verify the timer is active:
++
+[subs="+quotes"]
+----
+# *systemctl list-timers pqc-attestation-monitor.timer*
+----
++
+[literal,subs="+quotes"]
+----
+NEXT                         LEFT     LAST   PASSED   UNIT                           ACTIVATES
+Sat 2026-12-13 14:35:00 UTC  4min ... ...    ...      pqc-attestation-monitor.timer  pqc-attestation-monitor.service
+----
+
+.Verification
+
+* Run the monitoring script manually and verify the output:
++
+[subs="+quotes"]
+----
+# */usr/local/bin/check-pqc-proxy-attestation.sh*
+----
++
+[literal,subs="+quotes"]
+----
+OK: All proxies passed attestation.
+----
+
+* Check the system journal for attestation monitoring messages:
++
+[subs="+quotes"]
+----
+# *journalctl -t pqc-attestation-monitor --no-pager -n 20*
+----
+
+== Responding to attestation failures
+
+When a proxy node fails attestation, follow this procedure:
+
+. Isolate the proxy by removing it from the load balancer or stopping its service:
++
+[subs="+quotes"]
+----
+# *systemctl stop _<proxy-service>_*
+----
+
+. Investigate the cause of the failure. Check the Keylime agent log on the proxy node:
++
+[subs="+quotes"]
+----
+# *journalctl -u keylime_agent --no-pager -n 50*
+----
+
+. Check whether the failure is caused by a legitimate change (such as a `bootc upgrade`) or by unauthorized modification:
++
+* If the failure is due to an image upgrade, update the Keylime runtime policy with the new expected values and re-enroll the agent.
+* If the failure is due to an unexpected change, treat the proxy as potentially compromised. Do not return it to service until you identify the root cause.
+
+. After remediation, verify attestation passes:
++
+[subs="+quotes"]
+----
+# *keylime_tenant -c status -t _<proxy-ip>_ --uuid _<agent-uuid>_ | grep operational_state*
+----
+
+. Return the proxy to service:
++
+[subs="+quotes"]
+----
+# *systemctl start _<proxy-service>_*
+----
+
+[role="_additional-resources"]
+.Additional resources
+* `keylime_tenant(8)` man page on your system
+* `systemd.timer(5)` man page on your system
+* link:https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/security_hardening/[Security hardening in RHEL 10]

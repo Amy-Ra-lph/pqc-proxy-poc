@@ -1,0 +1,83 @@
+:_mod-docs-content-type: CONCEPT
+
+[id="pqc-reverse-proxy-overview"]
+= PQC reverse proxy overview
+
+[role="_abstract"]
+A post-quantum cryptography (PQC) reverse proxy terminates TLS 1.3 connections that use hybrid ML-KEM key exchange on the client side and forwards traffic over classical protocols to legacy backends. This protects data in transit against harvest-now-decrypt-later (HNDL) attacks without requiring changes to the legacy operating system.
+
+An HNDL adversary captures encrypted network traffic today and stores it. When a cryptographically relevant quantum computer becomes available, the adversary decrypts the stored data by breaking the classical key exchange algorithms that protected it. A PQC reverse proxy prevents this by upgrading the key exchange at the network boundary.
+
+This is a transitional measure. It does not replace migration of legacy systems to a supported RHEL release. Use PQC proxies to protect traffic during the migration period or for systems that cannot be migrated.
+
+== Compliance drivers
+
+Several standards and regulations drive the adoption of PQC:
+
+* **PCI DSS 4.0.1 Requirement 12.3.3** mandates annual cryptographic reviews with a vulnerability response strategy. Quantum risk is part of that review.
+* **NIST IR 8547** sets hard deadlines for federal systems: PQC key establishment by December 2030 and PQC signatures by December 2031.
+* **CNSA 2.0** requires ML-KEM-768 for key establishment by 2030 and ML-DSA-87 for signatures by 2033 for National Security Systems.
+* **Executive Order 14412** requires US high-value and high-impact systems to migrate to PQC.
+
+== Available proxy patterns
+
+You can deploy PQC protection by using one of the following patterns:
+
+.PQC reverse proxy patterns
+[cols="1,1,2,2",options="header"]
+|===
+| Pattern
+| Service
+| Best for
+| PQC configuration
+
+| nginx
+| nginx 1.30 or later
+| HTTP, HTTPS, web applications, REST APIs
+| `ssl_ecdh_curve X25519MLKEM768`
+
+| HAProxy
+| HAProxy 3.5 or later
+| Mixed HTTP and TCP, load balancing, LDAPS
+| `curves X25519MLKEM768:X25519:secp256r1`
+
+| stunnel
+| stunnel 5.80 or later
+| Any TCP protocol such as LDAP, databases, or custom services
+| `curves = X25519MLKEM768:X25519:prime256v1`
+
+| SSH bastion
+| OpenSSH 10.2 or later
+| Shell access, SCP, SFTP
+| `KexAlgorithms mlkem768x25519-sha256`
+|===
+
+All TLS patterns require OpenSSL 3.5 or later for native ML-KEM support. The SSH bastion requires OpenSSH 10.2 or later, which ships with RHEL 10.2 and later.
+
+You can also deploy a Squid egress proxy for outbound PQC protection of HTTPS traffic from legacy systems.
+
+== Architecture
+
+The proxy sits between PQC-capable clients and legacy backends:
+
+----
+Client ──[X25519MLKEM768 TLS 1.3]──▸ PQC Proxy (RHEL 10.2+) ──[classical]──▸ Legacy Backend (RHEL 6/7/8)
+----
+
+For SSH access:
+
+----
+Admin ──[ML-KEM SSH]──▸ PQC Bastion (RHEL 10.2+) ──[classical SSH]──▸ Legacy Server (RHEL 6/7/8)
+----
+
+The key exchange upgrade happens at the proxy. The proxy uses X25519MLKEM768, a hybrid method that combines classical X25519 with ML-KEM-768. This hybrid approach provides security against both classical and quantum attacks. If either algorithm is broken, the other still protects the connection.
+
+== Performance impact
+
+ML-KEM adds approximately 1,600 bytes per TLS handshake and 80 to 150 microseconds of compute time. After the handshake completes, communication uses a symmetric key. There is no performance difference in data transfer after the connection is established.
+
+[role="_additional-resources"]
+.Additional resources
+* link:https://csrc.nist.gov/pubs/ir/8547/final[NIST IR 8547: Transition to Post-Quantum Cryptography Standards]
+* link:https://www.redhat.com/en/blog/post-quantum-cryptography-red-hat-enterprise-linux-10[Post-quantum cryptography in Red Hat Enterprise Linux 10 (Red Hat Blog)]
+* link:https://access.redhat.com/articles/7119430[Interoperability of RHEL 10 post-quantum cryptography (Red Hat Knowledgebase)]

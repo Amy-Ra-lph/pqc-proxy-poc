@@ -1,0 +1,180 @@
+:_newdoc-version: 2.18.3
+:_template-generated: 2026-12-13
+
+:_mod-docs-content-type: PROCEDURE
+
+[id="configuring-ima-policies-for-pqc-proxy-verification"]
+= Configure IMA policies for PQC proxy verification
+
+[role="_abstract"]
+Create an Integrity Measurement Architecture (IMA) policy and a Keylime runtime policy that together verify the integrity of critical PQC proxy files. IMA measures files as they are executed or opened, and Keylime checks those measurements against your approved allowlist.
+
+.Prerequisites
+
+* The `ima-evm-utils` package is installed on the proxy node.
+* The proxy node boots with IMA enabled. RHEL 10 enables IMA by default.
+* You have a known-good reference proxy node to generate the initial allowlist from.
+
+.Procedure
+
+. On the proxy node, verify that IMA is active and recording measurements:
++
+[subs="+quotes"]
+----
+# *cat /sys/kernel/security/ima/ascii_runtime_measurements | head -5*
+----
++
+[literal,subs="+quotes"]
+----
+10 e3b0c44298fc1c149afbf4c8996fb... ima-ng sha256:a1b2c3... /usr/sbin/init
+10 d4e5f6a7b8c9d0e1f2a3b4c5d6e7... ima-ng sha256:f0e1d2... /usr/lib64/ld-linux-x86-64.so.2
+...
+----
+
+. Create an IMA policy that measures the critical files for your PQC proxy. Write the policy to `/etc/ima/ima-policy.conf`:
++
+[subs="+quotes"]
+----
+# *cat > /etc/ima/ima-policy.conf << 'EOF'*
+# Measure all executed binaries
+measure func=FILE_CHECK mask=MAY_EXEC
+# Measure all memory-mapped executables (shared libraries)
+measure func=MMAP_CHECK mask=MAY_EXEC
+# Measure loaded kernel modules
+measure func=MODULE_CHECK
+# Appraise executed files against IMA signatures
+appraise func=FILE_CHECK mask=MAY_EXEC appraise_type=imasig
+EOF
+----
+
+. Identify the critical files that IMA must measure for your proxy pattern. The following list covers the common PQC proxy components:
++
+.Critical files for PQC proxy IMA measurement
+[cols="1,2",options="header"]
+|===
+| File | Purpose
+
+| `/usr/sbin/nginx` or `/usr/sbin/haproxy` or `/usr/bin/stunnel`
+| Proxy binary
+
+| `/etc/nginx/conf.d/pqc-proxy.conf` or equivalent
+| Proxy configuration with PQC curve settings
+
+| `/usr/lib64/libssl.so.3`
+| OpenSSL TLS library that negotiates X25519MLKEM768
+
+| `/usr/lib64/libcrypto.so.3`
+| OpenSSL cryptography library with ML-KEM implementation
+
+| `/etc/pki/tls/private/proxy.key`
+| TLS private key (file access measured, not content)
+
+| `/usr/sbin/keylime_agent`
+| Keylime agent binary
+|===
+
+. On the known-good reference proxy node, generate a Keylime runtime policy. Boot the node and exercise the proxy to populate the IMA log, then export the allowlist:
++
+[subs="+quotes"]
+----
+# *keylime_create_policy \*
+    *--ima-measurement-list /sys/kernel/security/ima/ascii_runtime_measurements \*
+    *--output _<policy-file>_*
+----
++
+Replace `_<policy-file>_` with the output path for your runtime policy, for example, `/etc/keylime/policies/pqc-proxy-policy.json`.
+
+. Review the generated policy to verify that it includes the expected critical files:
++
+[subs="+quotes"]
+----
+$ *python3 -m json.tool _<policy-file>_ | grep -E '(nginx|haproxy|stunnel|libssl|libcrypto)'*
+----
+
+. If your proxy uses additional configuration files or scripts, add them to the policy manually. Edit the policy JSON and add entries under the `digests` section:
++
+[subs="+quotes"]
+----
+$ *sha256sum /etc/stunnel/stunnel.conf*
+----
++
+Add the resulting hash to the allowlist in the policy file.
+
+. Apply the IMA policy on the proxy node so that it loads at boot:
++
+[subs="+quotes"]
+----
+# *cp /etc/ima/ima-policy.conf /etc/ima/ima-policy*
+----
++
+Reboot the proxy node to activate the new policy:
++
+[subs="+quotes"]
+----
+# *systemctl reboot*
+----
+
+.Verification
+
+* After reboot, verify that IMA is measuring files according to your policy:
++
+[subs="+quotes"]
+----
+# *cat /sys/kernel/security/ima/ascii_runtime_measurements | wc -l*
+----
++
+The count should increase as files are accessed.
+
+* Verify that the proxy binary appears in the IMA measurement log:
++
+[subs="+quotes"]
+----
+# *grep stunnel /sys/kernel/security/ima/ascii_runtime_measurements*
+----
++
+Replace `stunnel` with `nginx` or `haproxy` depending on your proxy pattern.
+
+* Enroll the proxy with Keylime using the runtime policy and verify that attestation passes:
++
+[subs="+quotes"]
+----
+# *keylime_tenant -c status -t _<proxy-ip>_ --uuid _<agent-uuid>_ | grep operational_state*
+----
++
+[literal,subs="+quotes"]
+----
+"operational_state": "Get Quote"
+----
+
+== Updating the runtime policy after a proxy image upgrade
+
+When you upgrade the sealed bootc image, the file hashes change and the existing runtime policy no longer matches. Update the policy before the Keylime verifier flags the upgraded proxy:
+
+. Boot the upgraded proxy node.
+
+. Generate a new runtime policy from the updated IMA measurements:
++
+[subs="+quotes"]
+----
+# *keylime_create_policy \*
+    *--ima-measurement-list /sys/kernel/security/ima/ascii_runtime_measurements \*
+    *--output _<new-policy-file>_*
+----
+
+. Update the enrolled agent with the new policy:
++
+[subs="+quotes"]
+----
+# *keylime_tenant -c update \*
+    *-t _<proxy-ip-address>_ \*
+    *--uuid _<agent-uuid>_ \*
+    *--runtime-policy _<new-policy-file>_*
+----
+
+IMPORTANT: Plan policy updates as part of your proxy image upgrade process. If the verifier detects a mismatch before you update the policy, it triggers the configured revocation action.
+
+[role="_additional-resources"]
+.Additional resources
+* `ima-policy(7)` man page on your system
+* `keylime_create_policy(1)` man page on your system
+* link:https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/security_hardening/[Security hardening in RHEL 10]

@@ -1,0 +1,142 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="configuring-nginx-as-a-pqc-reverse-proxy"]
+= Configure nginx as a PQC reverse proxy
+
+[role="_abstract"]
+Configure nginx to terminate TLS 1.3 connections with hybrid PQC key exchange and forward traffic to a legacy backend. This pattern is best suited for HTTP and HTTPS workloads such as web applications and REST APIs.
+
+.Prerequisites
+
+* RHEL 10.2 or later is installed on the proxy system.
+* The `nginx` package version 1.30 or later is installed.
+* OpenSSL 3.5 or later is available on the system.
+* You have a TLS certificate and private key for the proxy. See xref:generating-tls-certificates-for-pqc-proxies[Generating TLS certificates for PQC proxies].
+* You have `root` access to the proxy system.
+
+.Procedure
+
+. Create a new configuration file for the PQC proxy:
++
+[subs="+quotes"]
+----
+# *vi /etc/nginx/conf.d/pqc-proxy.conf*
+----
+
+. Add the following configuration:
++
+[subs="+quotes"]
+----
+server {
+    listen 443 ssl;
+    server_name _<proxy.example.com>_;
+
+    ssl_certificate     /etc/pki/tls/certs/proxy.crt;
+    ssl_certificate_key /etc/pki/tls/private/proxy.key;
+
+    ssl_protocols TLSv1.3;
+    ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;
+
+    ssl_session_tickets off;
+
+    server_tokens off;
+
+    add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+
+    location / {
+        proxy_pass http://_<backend.example.com>_:_<8080>_;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 30s;
+        proxy_send_timeout 30s;
+    }
+}
+----
++
+Replace `_<proxy.example.com>_` with the proxy FQDN. Replace `_<backend.example.com>_` with the hostname of the legacy backend and `_<8080>_` with the backend port.
++
+The `ssl_ecdh_curve` directive lists key exchange groups in preference order. `X25519MLKEM768` is the hybrid PQC group. `X25519` and `prime256v1` provide classical fallback for clients that do not support PQC.
+
+. Optional: Add rate limiting to protect the backend from excessive requests. Add the following directive in the `http` block of `/etc/nginx/nginx.conf`, outside any `server` block:
++
+[subs="+quotes"]
+----
+limit_req_zone $binary_remote_addr zone=pqc_limit:10m rate=10r/s;
+----
++
+Then add the following inside the `location /` block in `/etc/nginx/conf.d/pqc-proxy.conf`:
++
+[subs="+quotes"]
+----
+limit_req zone=pqc_limit burst=20 nodelay;
+----
+
+. Test the nginx configuration for syntax errors:
++
+[subs="+quotes"]
+----
+# *nginx -t*
+----
++
+[literal,subs="+quotes"]
+----
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+----
+
+. Enable and start the nginx service:
++
+[subs="+quotes"]
+----
+# *systemctl enable --now nginx*
+----
+
+. Open the firewall port for HTTPS:
++
+[subs="+quotes"]
+----
+# *firewall-cmd --permanent --add-service=https*
+# *firewall-cmd --reload*
+----
+
+. If SELinux is in enforcing mode, allow nginx to connect to the backend network port:
++
+[subs="+quotes"]
+----
+# *setsebool -P httpd_can_network_connect on*
+----
+
+.Verification
+
+* Verify that the proxy negotiates PQC key exchange:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<proxy.example.com>_:443 -groups X25519MLKEM768 </dev/null 2>&1 | grep "Negotiated TLS1.3 group"*
+----
++
+[literal,subs="+quotes"]
+----
+Negotiated TLS1.3 group: X25519MLKEM768
+----
+
+* Verify that the proxy forwards requests to the backend:
++
+[subs="+quotes"]
+----
+$ *curl -s --cacert /etc/pki/tls/certs/ca-chain.crt https://_<proxy.example.com>_/*
+----
++
+The response must match the expected output from the legacy backend.
+
+[role="_additional-resources"]
+.Additional resources
+* xref:verifying-pqc-negotiation-on-proxy-connections[Verifying PQC negotiation on proxy connections]
+* xref:enabling-pqc-only-strict-mode[Enabling PQC-only strict mode]
+* xref:troubleshooting-pqc-reverse-proxies[Troubleshooting PQC reverse proxies]

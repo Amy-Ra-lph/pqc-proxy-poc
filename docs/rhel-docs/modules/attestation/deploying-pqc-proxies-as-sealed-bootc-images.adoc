@@ -1,0 +1,229 @@
+:_newdoc-version: 2.18.3
+:_template-generated: 2026-12-13
+
+:_mod-docs-content-type: PROCEDURE
+
+[id="deploying-pqc-proxies-as-sealed-bootc-images"]
+= Deploy PQC proxies as sealed bootc images
+
+[role="_abstract"]
+Build and deploy your PQC reverse proxy as a sealed bootc image to establish build-time integrity guarantees. Sealed images use composefs, fs-verity, Unified Kernel Images (UKI), and Secure Boot to create a tamper-evident chain from firmware to the running proxy process.
+
+.Prerequisites
+
+* You have `root` access on the build host.
+* The `podman` and `bootc-image-builder` packages are installed on the build host.
+* You have access to `registry.redhat.io` for RHEL base images.
+* The target system has UEFI firmware with Secure Boot enabled.
+* You have a signing key enrolled in the target system's UEFI Secure Boot key database (db), or you use the Red Hat Secure Boot CA.
+
+.Procedure
+
+. Create a Containerfile for your PQC proxy base image. The following example builds a stunnel-based PQC proxy:
++
+[subs="+quotes"]
+----
+$ *cat > Containerfile.base << 'EOF'*
+FROM registry.redhat.io/rhel10/rhel-bootc:10.2
+
+RUN dnf install -y \
+    stunnel \
+    openssl \
+    tpm2-tools \
+    tpm2-abrmd \
+    keylime-agent \
+    ima-evm-utils \
+    && dnf clean all
+
+COPY config/stunnel/stunnel.conf /etc/stunnel/stunnel.conf
+
+RUN mkdir -p /etc/stunnel/certs /etc/stunnel/private && \
+    chmod 0700 /etc/stunnel/private
+EOF
+----
++
+Replace `stunnel` with `nginx` or `haproxy` depending on your proxy pattern. Adjust the configuration file path accordingly.
+
+. Build the base image:
++
+[subs="+quotes"]
+----
+$ *podman build -t pqc-proxy-base:latest -f Containerfile.base .*
+----
+
+. Create a Containerfile for the sealed image that enables composefs and fs-verity:
++
+[subs="+quotes"]
+----
+$ *cat > Containerfile.sealed << 'EOF'*
+FROM pqc-proxy-base:latest
+
+RUN cat > /usr/lib/bootc/kargs.d/01-verity.toml << 'TOML'
+kargs = ["fsverity=1"]
+TOML
+
+RUN cat > /usr/lib/tmpfiles.d/pqc-sealed.conf << 'TMPFILES'
+d /etc/stunnel/certs 0755 root root -
+d /etc/stunnel/private 0700 root root -
+d /var/lib/keylime 0700 keylime keylime -
+TMPFILES
+EOF
+----
+
+. Build the sealed image:
++
+[subs="+quotes"]
+----
+$ *podman build -t pqc-proxy-sealed:latest -f Containerfile.sealed .*
+----
+
+. Generate a bootable disk image with `bootc-image-builder`:
++
+[subs="+quotes"]
+----
+# *bootc-image-builder build \*
+    *--type qcow2 \*
+    *--local pqc-proxy-sealed:latest \*
+    *--output /var/lib/libvirt/images/pqc-proxy-sealed.qcow2*
+----
++
+Replace `qcow2` with `raw`, `vmdk`, or `iso` depending on your deployment target.
+
+. Deploy the disk image to your target system. For a libvirt/KVM virtual machine:
++
+[subs="+quotes"]
+----
+# *virt-install \*
+    *--name pqc-proxy-01 \*
+    *--memory 4096 \*
+    *--vcpus 4 \*
+    *--import \*
+    *--disk /var/lib/libvirt/images/pqc-proxy-sealed.qcow2 \*
+    *--os-variant rhel10.2 \*
+    *--boot uefi \*
+    *--tpm emulator,model=tpm-crb,version=2.0 \*
+    *--network network=_<your-network>_*
+----
++
+Replace `_<your-network>_` with the name of your libvirt network.
+
+. After the system boots, log in and verify the sealed image properties:
++
+[subs="+quotes"]
+----
+# *bootc status*
+----
++
+Confirm that `composefs` is `true` and the image digest matches your build.
+
+. Verify fs-verity is active on the root filesystem:
++
+[subs="+quotes"]
+----
+# *mount | grep composefs*
+----
++
+[literal,subs="+quotes"]
+----
+composefs on / type composefs (ro,relatime,verity_check=1,...)
+----
+
+. Verify Secure Boot status:
++
+[subs="+quotes"]
+----
+# *mokutil --sb-state*
+----
++
+[literal,subs="+quotes"]
+----
+SecureBoot enabled
+----
+
+.Verification
+
+* Confirm that the proxy service is running and listening on its configured port:
++
+[subs="+quotes"]
+----
+# *systemctl status stunnel*
+# *ss -tlnp | grep 8445*
+----
+
+* Confirm that the TPM device is available for attestation:
++
+[subs="+quotes"]
+----
+# *ls /dev/tpm**
+----
++
+[literal,subs="+quotes"]
+----
+/dev/tpm0  /dev/tpmrm0
+----
+
+* Confirm that IMA measurements are being recorded:
++
+[subs="+quotes"]
+----
+# *cat /sys/kernel/security/ima/ascii_runtime_measurements | wc -l*
+----
+
+.Next steps
+
+* Enroll the proxy node with Keylime for runtime attestation. See xref:enrolling-pqc-proxies-with-keylime[Enroll PQC proxies with Keylime].
+
+* Provision TLS certificates for the proxy. For IdM-integrated deployments, use certmonger for automatic certificate enrollment and renewal.
+
+== Understanding the sealed image integrity chain
+
+The sealed bootc image provides four layers of integrity protection:
+
+[cols="1,2,1",options="header"]
+|===
+| Layer | Protection | Detects
+
+| Secure Boot
+| UEFI firmware validates the UKI signature before executing the kernel
+| Tampered kernel, initrd, or boot parameters
+
+| UKI
+| Single signed EFI binary contains kernel, initrd, and command line
+| Substituted boot components
+
+| composefs
+| Immutable, content-addressed root filesystem mounted read-only
+| Modified system files at runtime
+
+| fs-verity
+| Merkle tree hash verification on every file read
+| Bit-level file tampering, returns I/O error on corrupted reads
+|===
+
+When combined with Keylime runtime attestation, these layers ensure that the proxy node boots from an approved image and continues to run approved software throughout its lifecycle.
+
+== Updating sealed proxy images
+
+To update a deployed sealed proxy, push a new image to your container registry and run `bootc upgrade` on the proxy node:
+
+[subs="+quotes"]
+----
+# *bootc upgrade*
+# *systemctl reboot*
+----
+
+After reboot, the proxy runs the new image. The previous image is retained for rollback:
+
+[subs="+quotes"]
+----
+# *bootc rollback*
+# *systemctl reboot*
+----
+
+IMPORTANT: After upgrading a sealed image, the TPM PCR values and IMA measurements change. Update the Keylime runtime policy to include the new expected values before the verifier flags the upgraded proxy as failed. See xref:configuring-ima-policies-for-pqc-proxy-verification[Configure IMA policies for PQC proxy verification].
+
+[role="_additional-resources"]
+.Additional resources
+* link:https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/using_image_mode_for_rhel/[Using image mode for RHEL]
+* `bootc(8)` man page on your system
+* `bootc-image-builder(1)` man page on your system

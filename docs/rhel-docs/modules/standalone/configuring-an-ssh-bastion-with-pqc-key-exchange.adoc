@@ -1,0 +1,148 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="configuring-an-ssh-bastion-with-pqc-key-exchange"]
+= Configure an SSH bastion with PQC key exchange
+
+[role="_abstract"]
+Configure an OpenSSH bastion host that terminates ML-KEM key exchange on the client side and forwards connections to legacy RHEL backends over classical SSH. This pattern protects shell access, SCP, and SFTP sessions against harvest-now-decrypt-later attacks.
+
+.Prerequisites
+
+* RHEL 10.2 or later is installed on the bastion system.
+* The `openssh-server` package is installed. OpenSSH 10.2 or later is required for ML-KEM support.
+* You have `root` access to the bastion system.
+* The bastion system has network access to the legacy backend servers.
+
+.Procedure
+
+. Create a drop-in configuration file for the SSH server. Name the file with a prefix lower than 50 so it takes precedence over the default configuration:
++
+[subs="+quotes"]
+----
+# *vi /etc/ssh/sshd_config.d/40-pqc-bastion.conf*
+----
+
+. Add the following configuration:
++
+[subs="+quotes"]
+----
+KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org
+
+HostKeyAlgorithms ssh-ed25519,rsa-sha2-512,rsa-sha2-256
+
+Ciphers aes256-gcm@openssh.com,chacha20-poly1305@openssh.com,aes256-ctr
+
+MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com
+
+PermitRootLogin no
+PasswordAuthentication no
+PubkeyAuthentication yes
+
+KbdInteractiveAuthentication no
+GSSAPIAuthentication no
+
+MaxAuthTries 3
+MaxSessions 10
+LoginGraceTime 30
+
+LogLevel VERBOSE
+SyslogFacility AUTH
+
+AllowTcpForwarding yes
+GatewayPorts no
+
+X11Forwarding no
+AllowAgentForwarding no
+
+ClientAliveInterval 300
+ClientAliveCountMax 3
+----
++
+The `KexAlgorithms` directive lists key exchange methods in preference order:
++
+* `mlkem768x25519-sha256` is the hybrid PQC algorithm that combines ML-KEM-768 with X25519.
+* `sntrup761x25519-sha512@openssh.com` provides PQC fallback for clients with OpenSSH 9.x that do not support ML-KEM.
+* `curve25519-sha256` provides classical fallback for older clients.
++
+`AllowTcpForwarding yes` enables TCP forwarding, which is required for the `ProxyJump` pattern. `X11Forwarding no` and `AllowAgentForwarding no` reduce the attack surface on the bastion.
+
+. Reload the SSH server to apply the new configuration:
++
+[subs="+quotes"]
+----
+# *systemctl reload sshd*
+----
+
+. Open the firewall port for SSH if it is not already open:
++
+[subs="+quotes"]
+----
+# *firewall-cmd --permanent --add-service=ssh*
+# *firewall-cmd --reload*
+----
+
+== Configuring the client for ProxyJump through the bastion
+
+Configure SSH clients to reach legacy backend servers through the PQC bastion by using `ProxyJump`.
+
+. On the client workstation, edit the SSH client configuration:
++
+[subs="+quotes"]
+----
+$ *vi ~/.ssh/config*
+----
+
+. Add the bastion host entry and backend host entries:
++
+[subs="+quotes"]
+----
+Host pqc-bastion
+    HostName _<bastion.example.com>_
+    User _<admin>_
+    KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com
+    IdentityFile ~/.ssh/id_ed25519
+
+Host _<legacy-*.internal>_
+    ProxyJump pqc-bastion
+    User _<sysadmin>_
+----
++
+Replace `_<bastion.example.com>_` with the bastion FQDN. Replace `_<admin>_` with the bastion username. Replace `_<legacy-*.internal>_` with a pattern that matches your legacy backend hostnames. Replace `_<sysadmin>_` with the backend username.
++
+The client-to-bastion connection uses ML-KEM key exchange. The bastion-to-backend connection uses classical SSH, which is controlled by the backend SSH server configuration.
+
+. Connect to a legacy backend through the bastion:
++
+[subs="+quotes"]
+----
+$ *ssh _<legacy-host1.internal>_*
+----
+
+.Verification
+
+* Verify that the client negotiates ML-KEM key exchange with the bastion:
++
+[subs="+quotes"]
+----
+$ *ssh -vvv _<bastion.example.com>_ 2>&1 | grep "kex:"*
+----
++
+[literal,subs="+quotes"]
+----
+debug1: kex: algorithm: mlkem768x25519-sha256
+----
+
+* Verify that an end-to-end connection through the bastion works:
++
+[subs="+quotes"]
+----
+$ *ssh -J pqc-bastion _<legacy-host1.internal>_ hostname*
+----
++
+The command returns the hostname of the legacy backend server.
+
+[role="_additional-resources"]
+.Additional resources
+* xref:verifying-pqc-negotiation-on-proxy-connections[Verifying PQC negotiation on proxy connections]
+* xref:enabling-pqc-only-strict-mode[Enabling PQC-only strict mode]
+* link:https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/security_hardening/using-secure-communications-between-two-systems-with-openssh[Using secure communications between two systems with OpenSSH]

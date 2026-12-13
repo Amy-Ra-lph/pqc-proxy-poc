@@ -1,0 +1,29 @@
+:_newdoc-version: 2.18.3
+:_template-generated: 2026-12-13
+
+:_mod-docs-content-type: ASSEMBLY
+:chunk-to-content:
+
+[id="attesting-pqc-proxy-integrity-with-remote-attestation"]
+= Attest PQC proxy integrity with remote attestation
+
+[role="_abstract"]
+Verify the integrity of your post-quantum cryptography (PQC) reverse proxies by using remote attestation with Keylime and TPM 2.0. Because PQC proxies terminate TLS and hold private keys, you must ensure that each proxy node runs approved, untampered software before trusting it to protect traffic.
+
+NOTE: The integrated attestation platform for PQC proxy trust is a Technology Preview. Keylime itself is fully supported in RHEL 10, and the sealed bootc image features (composefs, fs-verity, UKI) are generally available.
+
+include::../modules/attestation/remote-attestation-for-pqc-proxies-overview.adoc[leveloffset=+1,toc="no"]
+
+include::../modules/attestation/prerequisites-for-pqc-proxy-attestation.adoc[leveloffset=+1,toc="no"]
+
+include::../modules/attestation/deploying-pqc-proxies-as-sealed-bootc-images.adoc[leveloffset=+1,toc="no"]
+
+include::../modules/attestation/enrolling-pqc-proxies-with-keylime.adoc[leveloffset=+1,toc="no"]
+
+include::../modules/attestation/configuring-ima-policies-for-pqc-proxy-verification.adoc[leveloffset=+1,toc="no"]
+
+include::../modules/attestation/automating-attestation-checks-before-certificate-issuance.adoc[leveloffset=+1,toc="no"]
+
+include::../modules/attestation/monitoring-pqc-proxy-attestation-status.adoc[leveloffset=+1,toc="no"]
+
+include::../modules/attestation/troubleshooting-pqc-proxy-attestation.adoc[leveloffset=+1,toc="no"]

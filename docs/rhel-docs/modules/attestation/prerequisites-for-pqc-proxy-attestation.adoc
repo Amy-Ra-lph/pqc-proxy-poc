@@ -1,0 +1,151 @@
+:_newdoc-version: 2.18.3
+:_template-generated: 2026-12-13
+
+:_mod-docs-content-type: REFERENCE
+
+[id="prerequisites-for-pqc-proxy-attestation"]
+= Prerequisites for PQC proxy attestation
+
+[role="_abstract"]
+Before you configure remote attestation for your PQC proxy nodes, verify that your environment meets the hardware, software, and infrastructure requirements listed in this section.
+
+== Hardware requirements
+
+TPM 2.0 module::
+Each PQC proxy node requires a TPM 2.0 module. For bare-metal servers, use a discrete TPM chip or a firmware TPM (fTPM) integrated into the CPU. For virtual machines, configure a virtual TPM (vTPM) through your hypervisor.
++
+To verify TPM availability on a node:
++
+[subs="+quotes"]
+----
+$ *ls /dev/tpm*
+----
++
+[literal,subs="+quotes"]
+----
+/dev/tpm0  /dev/tpmrm0
+----
+
+UEFI firmware with Secure Boot::
+Required for sealed bootc images. The firmware must support Secure Boot and have your signing keys enrolled.
+
+== Software requirements
+
+.Proxy node packages
+[cols="1,2",options="header"]
+|===
+| Package | Purpose
+
+| `keylime-agent`
+| Keylime agent that responds to attestation quote requests from the verifier
+
+| `tpm2-tools`
+| Command-line utilities for TPM 2.0 operations
+
+| `tpm2-abrmd`
+| TPM 2.0 Access Broker and Resource Manager daemon
+
+| `ima-evm-utils`
+| IMA and EVM signature verification utilities
+|===
+
+.Verifier and registrar host packages
+[cols="1,2",options="header"]
+|===
+| Package | Purpose
+
+| `keylime-verifier`
+| Keylime verifier service that evaluates TPM quotes against your runtime policy
+
+| `keylime-registrar`
+| Keylime registrar service that maintains the inventory of enrolled agents
+
+| `keylime`
+| Keylime tenant CLI for managing agent enrollment and status queries
+
+| `tpm2-tools`
+| Command-line utilities for TPM operations on the verifier host
+|===
+
+Install the required packages:
+
+* On each proxy node:
++
+[subs="+quotes"]
+----
+# *dnf install keylime-agent tpm2-tools tpm2-abrmd ima-evm-utils*
+----
+
+* On the verifier and registrar host:
++
+[subs="+quotes"]
+----
+# *dnf install keylime-verifier keylime-registrar keylime tpm2-tools*
+----
+
+== Platform requirements
+
+[cols="1,1,2",options="header"]
+|===
+| Component | Minimum version | Notes
+
+| RHEL
+| 10.2
+| PQC key exchange is enabled by default in the system-wide cryptographic policy
+
+| OpenSSL
+| 3.5.0
+| Required for X25519MLKEM768 hybrid key exchange on the proxy
+
+| Keylime
+| 7.12
+| RHEL 10 ships Keylime with TPM 2.0 and IMA support
+
+| bootc
+| 1.1
+| Required for building sealed bootc images with composefs and fs-verity
+|===
+
+== Infrastructure requirements
+
+Keylime verifier and registrar services::
+You need at least one host running the Keylime verifier and registrar services. In production, deploy redundant verifier instances behind a load balancer. The verifier and registrar can run on the same host or on separate hosts.
+
+IdM/FreeIPA enrollment (recommended)::
+For the identity pillar of the three roots of trust model, enroll each proxy node in your IdM domain. The proxy node requires:
++
+* A Kerberos host principal
+* An `HTTP/_<proxy-fqdn>_` service principal for SPNEGO authentication (if using the Kerberos proxy pattern)
+* A TLS certificate issued by IdM CA or Red Hat Certificate System (RHCS) with certmonger for automatic renewal
+
+Network connectivity::
+* Proxy nodes must reach the Keylime verifier on port 8881 (default) for attestation quotes.
+* Proxy nodes must reach the Keylime registrar on port 8890 (default) for registration.
+* If you use attestation-gated certificate renewal, proxy nodes must reach the IdM CA on port 443 or 8443.
+
+Container registry access (for sealed bootc images)::
+* Access to `registry.redhat.io` for RHEL base images.
+* Access to your organization's registry for storing and distributing sealed proxy images.
+
+== Virtual TPM configuration for VM-based proxies
+
+If you deploy PQC proxies as virtual machines, configure a vTPM device for each VM:
+
+* **libvirt/KVM:** Add a TPM device with the `emulated` backend in the domain XML:
++
+[subs="+quotes"]
+----
+<tpm model='tpm-crb'>
+  <backend type='emulated' version='2.0'/>
+</tpm>
+----
+
+* **VMware vSphere:** Enable the virtual TPM in the VM hardware settings. The vCenter must have a Key Provider configured.
+
+* **AWS EC2:** Use NitroTPM-enabled instance types (`*.metal`, `c6i.*`, `m6i.*`, or later).
+
+[role="_additional-resources"]
+.Additional resources
+* `keylime_agent.conf(5)` man page on your system
+* `keylime_verifier.conf(5)` man page on your system
+* link:https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/security_hardening/[Security hardening in RHEL 10]

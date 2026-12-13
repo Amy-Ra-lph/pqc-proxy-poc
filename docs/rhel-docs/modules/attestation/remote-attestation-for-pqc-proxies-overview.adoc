@@ -1,0 +1,63 @@
+:_newdoc-version: 2.18.3
+:_template-generated: 2026-12-13
+
+:_mod-docs-content-type: CONCEPT
+
+[id="remote-attestation-for-pqc-proxies-overview"]
+= Remote attestation for PQC proxies
+
+[role="_abstract"]
+A PQC reverse proxy terminates TLS on behalf of legacy backend systems, which means it holds private keys and can observe plaintext traffic. Remote attestation with Keylime and TPM 2.0 provides cryptographic assurance that each proxy node runs approved, untampered software before you trust it with that responsibility.
+
+NOTE: The integrated attestation platform that ties PQC proxy trust to IdM identity and certificate lifecycle is a Technology Preview. Keylime remote attestation and sealed bootc images are individually supported in RHEL 10.
+
+== Why attestation matters for PQC proxies
+
+PQC proxies occupy a privileged position in the network. A proxy that terminates X25519MLKEM768 TLS 1.3 connections holds the TLS private key, decrypts all traffic transiting through it, and re-encrypts toward the backend. If an attacker compromises the proxy software or its configuration, the quantum-safe channel provides no protection because the attacker has access to the plaintext inside the proxy.
+
+Remote attestation addresses this risk by using the TPM 2.0 hardware root of trust to prove that the proxy node boots and runs only the software you approved.
+
+== Three roots of trust
+
+Full trust assurance for a PQC proxy requires three pillars operating simultaneously:
+
+Identity::
+IdM/FreeIPA enrollment proves that the proxy is who it claims to be. The proxy holds a Kerberos principal (`HTTP/_<proxy-fqdn>_@_<REALM>_`) and an X.509 certificate issued by your enterprise CA or Red Hat Certificate System. Without valid identity, clients and backends cannot authenticate the proxy.
+
+Integrity::
+Remote attestation proves that the proxy runs approved, untampered software. Keylime collects TPM 2.0 Platform Configuration Register (PCR) quotes and Integrity Measurement Architecture (IMA) logs from the proxy node. The Keylime verifier compares these measurements against your approved runtime policy. A mismatch triggers a revocation action.
+
+Transit::
+PQC TLS or SSH proves that the network channel between the client and the proxy is quantum-safe. The proxy negotiates X25519MLKEM768 (hybrid ML-KEM-768) for TLS key exchange or `mlkem768x25519-sha256` for SSH, protecting the session against harvest-now-decrypt-later attacks.
+
+If any pillar is missing, the trust chain is incomplete:
+
+* Identity without integrity: a compromised proxy could impersonate a legitimate one.
+* Integrity without identity: an attested proxy with no IdM enrollment cannot participate in Kerberos or certificate-based authentication.
+* Transit without integrity: a quantum-safe channel to a compromised endpoint still leaks data.
+
+== How Keylime provides runtime integrity
+
+Keylime is a remote attestation framework that uses the TPM 2.0 to verify system integrity at boot and during runtime:
+
+. At boot, the firmware, bootloader, kernel, and initrd extend measurements into TPM PCRs. For sealed bootc images, these measurements cover the Unified Kernel Image (UKI) and Secure Boot chain.
+
+. At runtime, the Linux Integrity Measurement Architecture (IMA) measures files as they are executed or opened. Each measurement is recorded in the IMA log and extended into a TPM PCR.
+
+. The Keylime agent on the proxy node responds to quote requests from the Keylime verifier. The verifier checks the TPM quote signature, compares PCR values and IMA measurements against your runtime policy, and reports pass or fail.
+
+. If the proxy fails attestation, Keylime executes a configurable revocation action. You can notify an administrator, remove the proxy from a load balancer, or block certificate renewal through certmonger.
+
+== Sealed bootc images and build-time integrity
+
+Deploying PQC proxies as sealed bootc images adds build-time integrity guarantees that complement runtime attestation:
+
+composefs:: Provides an immutable root filesystem. The operating system image is mounted read-only with content-addressed storage, preventing runtime modification of system files.
+
+fs-verity:: Provides file-level integrity checking through a Merkle tree hash. Any attempt to read a tampered file returns an I/O error rather than corrupted data.
+
+Unified Kernel Image (UKI):: Bundles the kernel, initrd, and kernel command line into a single EFI binary. This prevents an attacker from substituting individual boot components.
+
+Secure Boot:: Validates the UKI signature at boot time using keys enrolled in the UEFI firmware. Only images signed with your trusted key can boot.
+
+Together, these features create a tamper-evident chain from UEFI firmware to the running proxy process. Keylime attestation then continuously verifies that this chain remains intact during operation.

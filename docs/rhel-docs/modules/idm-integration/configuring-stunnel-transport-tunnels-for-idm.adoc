@@ -1,0 +1,234 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="configuring-stunnel-transport-tunnels-for-idm"]
+= Configure stunnel transport tunnels for IdM
+
+[role="_abstract"]
+Protect LDAP and Kerberos traffic between legacy clients and IdM servers by deploying stunnel PQC transport tunnels. This pattern wraps IdM protocols in a PQC TLS 1.3 tunnel without modifying the protocols themselves, avoiding the service principal name mismatch problem.
+
+You deploy stunnel in two locations: a server-side instance on the IdM host that accepts PQC TLS connections and forwards plain traffic to IdM services, and either a client-side instance on each legacy host or a centralized tunnel proxy on a dedicated RHEL 10.2+ system.
+
+.Prerequisites
+
+* The `stunnel` package is installed on the IdM host and on the tunnel proxy or client systems.
+* OpenSSL 3.5 or later is installed on systems that terminate PQC TLS (the IdM host and the tunnel proxy).
+* TLS certificates are available for both the IdM host and the tunnel proxy. You can use certificates issued by the IdM CA or by an external CA.
+* The IdM server is running and accepting connections on port 389 (LDAP) and port 88 (KDC).
+* Firewall rules permit traffic on the PQC tunnel ports (7636 and 7088 by default).
+
+.Procedure
+
+. Create the server-side stunnel configuration on the IdM host. Create the file `/etc/stunnel/idm.conf` with the following content:
++
+[subs="+quotes"]
+----
+foreground = yes
+debug = info
+
+setuid = nobody
+setgid = nobody
+
+[ldaps-pqc]
+accept  = 0.0.0.0:7636
+connect = 127.0.0.1:389
+cert    = /etc/pki/tls/certs/_<idm.pem>_
+key     = /etc/pki/tls/private/_<idm.key>_
+sslVersion = TLSv1.3
+curves = X25519MLKEM768:X25519:prime256v1
+sessionCacheSize = 0
+
+[kdc-pqc]
+accept  = 0.0.0.0:7088
+connect = 127.0.0.1:88
+cert    = /etc/pki/tls/certs/_<idm.pem>_
+key     = /etc/pki/tls/private/_<idm.key>_
+sslVersion = TLSv1.3
+curves = X25519MLKEM768:X25519:prime256v1
+sessionCacheSize = 0
+----
++
+Replace `_<idm.pem>_` with the path to the IdM host TLS certificate and `_<idm.key>_` with the path to the corresponding private key.
++
+[IMPORTANT]
+====
+The `connect` directive for the LDAP section must point to port 389 (plain LDAP), not port 636 (LDAPS). The stunnel server has already terminated TLS. Connecting to port 636 sends unencrypted bytes to a TLS-expecting socket and fails silently.
+====
++
+[NOTE]
+====
+Do not add `output = /dev/stderr` to the configuration. When stunnel drops privileges with `setuid`, it cannot reopen a file path for logging. In foreground mode, stunnel logs on the inherited standard error file descriptor instead.
+====
+
+. Create a systemd unit file for the server-side stunnel. Create the file `/etc/systemd/system/stunnel-idm.service`:
++
+[subs="+quotes"]
+----
+[Unit]
+Description=stunnel PQC tunnel for IdM
+After=network-online.target dirsrv.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/stunnel /etc/stunnel/idm.conf
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+----
+
+. Enable and start the server-side stunnel service on the IdM host:
++
+[subs="+quotes"]
+----
+# *systemctl daemon-reload*
+# *systemctl enable --now stunnel-idm.service*
+----
+
+. Open the PQC tunnel ports in the firewall on the IdM host:
++
+[subs="+quotes"]
+----
+# *firewall-cmd --permanent --add-port=7636/tcp --add-port=7088/tcp*
+# *firewall-cmd --reload*
+----
+
+. Create the centralized tunnel proxy configuration on a dedicated RHEL 10.2+ system. Create the file `/etc/stunnel/proxy.conf`:
++
+[subs="+quotes"]
+----
+foreground = yes
+debug = info
+
+setuid = nobody
+setgid = nobody
+
+; Classical ingress from legacy clients
+[ldaps-classical]
+accept  = 0.0.0.0:636
+connect = 127.0.0.1:1636
+cert    = /etc/stunnel/certs/_<proxy-classical.pem>_
+key     = /etc/stunnel/private/_<proxy-classical.key>_
+sslVersion = all
+ciphers = DEFAULT
+sessionCacheSize = 0
+
+[kdc-classical]
+accept  = 0.0.0.0:8088
+connect = 127.0.0.1:1088
+cert    = /etc/stunnel/certs/_<proxy-classical.pem>_
+key     = /etc/stunnel/private/_<proxy-classical.key>_
+sslVersion = all
+ciphers = DEFAULT
+sessionCacheSize = 0
+
+; PQC egress toward the IdM host
+[ldaps-pqc-out]
+client = yes
+accept  = 127.0.0.1:1636
+connect = _<idm.example.com>_:7636
+sslVersion = TLSv1.3
+curves = X25519MLKEM768:X25519:prime256v1
+sessionCacheSize = 0
+
+[kdc-pqc-out]
+client = yes
+accept  = 127.0.0.1:1088
+connect = _<idm.example.com>_:7088
+sslVersion = TLSv1.3
+curves = X25519MLKEM768:X25519:prime256v1
+sessionCacheSize = 0
+----
++
+* Replace `_<proxy-classical.pem>_` and `_<proxy-classical.key>_` with the paths to the tunnel proxy TLS certificate and key for the classical (client-facing) side.
+* Replace `_<idm.example.com>_` with the fully qualified domain name of your IdM server.
++
+The classical ingress sections use `sslVersion = all` to accept connections from RHEL 6 clients that support only TLS 1.0 through TLS 1.2. In production, restrict `sslVersion` and `ciphers` to match your minimum supported client version.
+
+. Create a systemd unit file for the tunnel proxy. Create the file `/etc/systemd/system/stunnel-proxy.service`:
++
+[subs="+quotes"]
+----
+[Unit]
+Description=stunnel PQC tunnel proxy for IdM
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/stunnel /etc/stunnel/proxy.conf
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+----
+
+. Enable and start the tunnel proxy service:
++
+[subs="+quotes"]
+----
+# *systemctl daemon-reload*
+# *systemctl enable --now stunnel-proxy.service*
+----
+
+. Open the client-facing ports in the firewall on the tunnel proxy:
++
+[subs="+quotes"]
+----
+# *firewall-cmd --permanent --add-port=636/tcp --add-port=8088/tcp*
+# *firewall-cmd --reload*
+----
+
+. Reconfigure SSSD on each legacy client to connect through the tunnel proxy. Edit `/etc/sssd/sssd.conf`:
++
+[subs="+quotes"]
+----
+[domain/_<example.com>_]
+ldap_uri = ldaps://_<proxy.example.com>_
+krb5_server = _<proxy.example.com>_:8088
+----
++
+Replace `_<example.com>_` with your IdM domain, and `_<proxy.example.com>_` with the hostname of your tunnel proxy.
+
+. Restart SSSD on each legacy client:
++
+[subs="+quotes"]
+----
+# *systemctl restart sssd*
+----
+
+.Verification
+
+* Verify that the PQC tunnel negotiates ML-KEM key exchange:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<idm.example.com>_:7636 -groups X25519MLKEM768 </dev/null 2>&1 | grep "Negotiated TLS1.3 group"*
+----
++
+[literal,subs="+quotes"]
+----
+Negotiated TLS1.3 group: X25519MLKEM768
+----
+
+* Verify that LDAP queries from a legacy client reach the IdM server through the tunnel:
++
+[subs="+quotes"]
+----
+$ *ldapsearch -H ldaps://_<proxy.example.com>_ -Y GSSAPI -b "dc=example,dc=com" "(uid=admin)" dn*
+----
+
+* Check the stunnel service status on both the IdM host and the tunnel proxy:
++
+[subs="+quotes"]
+----
+# *systemctl status stunnel-idm.service*
+# *systemctl status stunnel-proxy.service*
+----
+
+[role="_additional-resources"]
+.Additional resources
+* xref:idm-pqc-integration-overview[Post-quantum cryptography and IdM traffic protection]
+* xref:bypassing-sssd-kerberos-locator-plugin-for-tunneled-connections[Bypass the SSSD Kerberos locator plugin for tunneled connections]
+* xref:verifying-pqc-protection-for-idm-traffic[Verify PQC protection for IdM traffic]
+* `stunnel(8)` man page on your system

@@ -1,0 +1,109 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="verifying-pqc-protection-for-idm-traffic"]
+= Verify PQC protection for IdM traffic
+
+[role="_abstract"]
+After you deploy PQC proxies for IdM, verify that all IdM traffic is protected by post-quantum key exchange. Test PQC negotiation on each tunnel or proxy endpoint, confirm that Kerberos authentication works through the PQC path, and verify that legacy clients fall back to classical cryptography as expected.
+
+.Prerequisites
+
+* PQC tunnels or proxies for IdM are deployed and running. See xref:configuring-stunnel-transport-tunnels-for-idm[Configure stunnel transport tunnels for IdM] or xref:configuring-s4u2proxy-constrained-delegation-for-pqc-proxies[Configure S4U2Proxy constrained delegation for PQC proxies].
+* OpenSSL 3.5 or later is installed on the test client (for PQC negotiation tests).
+* A user account exists in IdM for Kerberos authentication tests.
+
+.Procedure
+
+. Verify PQC key exchange on the LDAP tunnel endpoint:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<idm.example.com>_:7636 -groups X25519MLKEM768 </dev/null 2>&1 | grep "Negotiated TLS1.3 group"*
+----
++
+[literal,subs="+quotes"]
+----
+Negotiated TLS1.3 group: X25519MLKEM768
+----
+
+. Verify PQC key exchange on the KDC tunnel endpoint:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<idm.example.com>_:7088 -groups X25519MLKEM768 </dev/null 2>&1 | grep "Negotiated TLS1.3 group"*
+----
++
+[literal,subs="+quotes"]
+----
+Negotiated TLS1.3 group: X25519MLKEM768
+----
+
+. If you deployed the S4U2Proxy reverse proxy pattern, verify PQC key exchange on the proxy HTTPS endpoint:
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<proxy.example.com>_:443 -groups X25519MLKEM768 </dev/null 2>&1 | grep "Negotiated TLS1.3 group"*
+----
++
+[literal,subs="+quotes"]
+----
+Negotiated TLS1.3 group: X25519MLKEM768
+----
+
+. Verify that Kerberos authentication works through the PQC tunnel. On a client configured to use the tunnel:
++
+[subs="+quotes"]
+----
+$ *kinit _<user>_@_<EXAMPLE.COM>_*
+$ *klist*
+----
++
+Confirm that the ticket-granting ticket is issued successfully.
+
+. Verify LDAP queries through the PQC tunnel:
++
+[subs="+quotes"]
+----
+$ *ldapsearch -H ldaps://_<proxy.example.com>_ -Y GSSAPI -b "dc=_<example>_,dc=_<com>_" "(uid=admin)" dn*
+----
++
+The query returns the distinguished name of the admin user.
+
+. If you deployed the S4U2Proxy pattern, verify Kerberos-delegated access through the proxy:
++
+[subs="+quotes"]
+----
+$ *kinit _<user>_@_<EXAMPLE.COM>_*
+$ *curl -k --negotiate -u : https://_<proxy.example.com>_/*
+----
++
+The command returns content from the backend application, confirming that the proxy successfully delegated the Kerberos credential.
+
+. Verify classical fallback for legacy clients. From a RHEL 8 client with OpenSSL 1.x (which does not support ML-KEM):
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<proxy.example.com>_:636 </dev/null 2>&1 | grep "Server Temp Key"*
+----
++
+[literal,subs="+quotes"]
+----
+Server Temp Key: X25519, 253 bits
+----
++
+The classical fallback confirms that legacy clients can still connect. The connection uses classical key exchange, which is expected for clients that do not support PQC.
+
+. Verify that the PQC-only strict mode rejects classical-only clients (if you deployed the strict configuration):
++
+[subs="+quotes"]
+----
+$ *openssl s_client -connect _<proxy.example.com>_:7636 -groups X25519 </dev/null 2>&1 | grep -i "error\|alert"*
+----
++
+The connection fails with a handshake error, confirming that the strict endpoint requires PQC key exchange.
+
+[role="_additional-resources"]
+.Additional resources
+* xref:configuring-stunnel-transport-tunnels-for-idm[Configure stunnel transport tunnels for IdM]
+* xref:configuring-s4u2proxy-constrained-delegation-for-pqc-proxies[Configure S4U2Proxy constrained delegation for PQC proxies]
+* xref:troubleshooting-pqc-idm-integration[Troubleshooting PQC IdM integration]

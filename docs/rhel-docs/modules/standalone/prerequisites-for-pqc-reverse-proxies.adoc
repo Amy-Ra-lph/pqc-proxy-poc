@@ -1,0 +1,132 @@
+:_mod-docs-content-type: REFERENCE
+
+[id="prerequisites-for-pqc-reverse-proxies"]
+= Prerequisites for PQC reverse proxies
+
+[role="_abstract"]
+Before you deploy a PQC reverse proxy, verify that your host system meets the platform, cryptography, and network requirements. PQC key exchange requires OpenSSL 3.5 or later and a crypto policy that enables ML-KEM algorithms.
+
+== Platform requirements
+
+.Host platform requirements
+[cols="1,1,2",options="header"]
+|===
+| Component
+| Minimum
+| Recommended
+
+| Base OS
+| RHEL 10.2 (bootc or traditional)
+| RHEL 10.3 or later
+
+| OpenSSL
+| 3.5.0
+| Latest available patch release
+
+| Crypto policy
+| DEFAULT (PQC enabled by default on RHEL 10.2 and later)
+| DEFAULT
+
+| Hardware
+| 2 vCPU, 2 GB RAM per proxy instance
+| 4 vCPU, 4 GB RAM for high-traffic deployments
+
+| TPM
+| Not required
+| TPM 2.0 for key protection in sealed image deployments
+|===
+
+== Verifying PQC readiness
+
+Confirm that the host system supports PQC key exchange:
+
+. Verify the OpenSSL version:
++
+[subs="+quotes"]
+----
+$ *openssl version*
+----
++
+[literal,subs="+quotes"]
+----
+OpenSSL 3.5.0 1 Apr 2025 (Library: OpenSSL 3.5.0 1 Apr 2025)
+----
++
+The version must be 3.5.0 or later.
+
+. Confirm that ML-KEM algorithms are available:
++
+[subs="+quotes"]
+----
+$ *openssl list -kem-algorithms | grep MLKEM*
+----
++
+[literal,subs="+quotes"]
+----
+X25519MLKEM768
+SecP256r1MLKEM768
+----
++
+Both `X25519MLKEM768` and `SecP256r1MLKEM768` must appear.
+
+. Verify the active crypto policy:
++
+[subs="+quotes"]
+----
+$ *update-crypto-policies --show*
+----
++
+[literal,subs="+quotes"]
+----
+DEFAULT
+----
++
+On RHEL 10.2 and later, the DEFAULT policy includes PQC key exchange algorithms. No additional configuration is needed.
+
+== Enabling PQC on RHEL 9.8
+
+On RHEL 9.8 systems, PQC is not enabled in the DEFAULT crypto policy. Apply the PQ subpolicy:
+
+[subs="+quotes"]
+----
+# *update-crypto-policies --set DEFAULT:PQ*
+----
+
+Restart any proxy services after changing the crypto policy.
+
+== Network requirements
+
+Ensure the following network connectivity:
+
+* Clients can reach the proxy on the configured TLS or SSH port.
+* The proxy can reach the legacy backend on its service port.
+* Firewall rules permit inbound connections on the proxy listen port (443 for nginx and HAProxy, custom port for stunnel, 22 for SSH bastion, 3128 for Squid).
+
+== Required packages by pattern
+
+.Required packages
+[cols="1,2",options="header"]
+|===
+| Pattern
+| Packages
+
+| nginx
+| `nginx`
+
+| HAProxy
+| `haproxy`
+
+| stunnel
+| `stunnel`
+
+| SSH bastion
+| `openssh-server`
+
+| Squid egress
+| `squid`, `squid-helpers`
+|===
+
+[role="_additional-resources"]
+.Additional resources
+* xref:pqc-reverse-proxy-overview[PQC reverse proxy overview]
+* link:https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/security_hardening/using-system-wide-cryptographic-policies[Using system-wide cryptographic policies]

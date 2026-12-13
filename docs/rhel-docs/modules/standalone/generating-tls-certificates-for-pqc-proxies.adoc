@@ -1,0 +1,131 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="generating-tls-certificates-for-pqc-proxies"]
+= Generate TLS certificates for PQC proxies
+
+[role="_abstract"]
+Generate CA-signed TLS certificates for your PQC reverse proxy. The proxy uses classical ECDSA certificates for server authentication while negotiating PQC key exchange at the TLS layer. PQC key exchange protects the session key; the certificate authenticates the server identity.
+
+.Prerequisites
+
+* You have `root` access to the proxy system.
+* You have access to a certificate authority (CA), either an enterprise PKI, Red Hat Certificate System, or a third-party CA.
+* The `openssl` package is installed on the proxy system.
+
+.Procedure
+
+. Generate an ECDSA P-256 private key for the proxy:
++
+[subs="+quotes"]
+----
+# *openssl ecparam -genkey -name prime256v1 -noout -out /etc/pki/tls/private/proxy.key*
+----
+
+. Set restrictive permissions on the private key:
++
+[subs="+quotes"]
+----
+# *chmod 0400 /etc/pki/tls/private/proxy.key*
+----
+
+. Generate a certificate signing request (CSR) with the Subject Alternative Names (SANs) that match your deployment:
++
+[subs="+quotes"]
+----
+# *openssl req -new -key /etc/pki/tls/private/proxy.key \*
+    *-out /tmp/proxy.csr \*
+    *-subj "/O=_<Your Organization>_/CN=_<proxy.example.com>_" \*
+    *-addext "subjectAltName=DNS:_<proxy.example.com>_,DNS:_<proxy-2.example.com>_,IP:_<10.10.1.50>_"*
+----
++
+Replace `_<Your Organization>_` with your organization name. Replace `_<proxy.example.com>_` and other SAN entries with the hostnames and IP addresses that clients use to connect to the proxy.
+
+. Submit the CSR to your CA for signing. After you receive the signed certificate and CA chain, place them on the proxy system:
++
+[subs="+quotes"]
+----
+# *cp _<proxy.crt>_ /etc/pki/tls/certs/proxy.crt*
+# *cp _<ca-chain.crt>_ /etc/pki/tls/certs/ca-chain.crt*
+----
+
+. Set ownership and permissions on the certificate files:
++
+[subs="+quotes"]
+----
+# *chmod 0644 /etc/pki/tls/certs/proxy.crt*
+# *chmod 0644 /etc/pki/tls/certs/ca-chain.crt*
+# *chown root:root /etc/pki/tls/certs/proxy.crt /etc/pki/tls/certs/ca-chain.crt*
+----
+
+. If you are deploying HAProxy, create a combined PEM file that contains the certificate, private key, and CA chain:
++
+[subs="+quotes"]
+----
+# *cat /etc/pki/tls/certs/proxy.crt /etc/pki/tls/private/proxy.key /etc/pki/tls/certs/ca-chain.crt > /etc/haproxy/certs/proxy.pem*
+# *chmod 0400 /etc/haproxy/certs/proxy.pem*
+# *chown haproxy:haproxy /etc/haproxy/certs/proxy.pem*
+----
+
+.Verification
+
+* Verify the certificate details:
++
+[subs="+quotes"]
+----
+$ *openssl x509 -text -noout -in /etc/pki/tls/certs/proxy.crt*
+----
++
+Confirm the Subject, Issuer, Validity dates, and Subject Alternative Name fields match your requirements.
+
+* Verify the certificate chain:
++
+[subs="+quotes"]
+----
+$ *openssl verify -CAfile /etc/pki/tls/certs/ca-chain.crt /etc/pki/tls/certs/proxy.crt*
+----
++
+[literal,subs="+quotes"]
+----
+/etc/pki/tls/certs/proxy.crt: OK
+----
+
+== Configuring automatic certificate renewal with certmonger
+
+You can use `certmonger` to automatically renew proxy certificates before they expire.
+
+.Prerequisites
+
+* The `certmonger` package is installed.
+* The proxy system is enrolled in an IdM domain or has access to a CA that certmonger supports.
+
+.Procedure
+
+. Request a certificate from the IdM CA by using `certmonger`:
++
+[subs="+quotes"]
+----
+# *ipa-getcert request \*
+    *-k /etc/pki/tls/private/proxy.key \*
+    *-f /etc/pki/tls/certs/proxy.crt \*
+    *-D _<proxy.example.com>_ \*
+    *-K HTTP/_<proxy.example.com>_@_<EXAMPLE.COM>_ \*
+    *-C "systemctl reload _<nginx>_"*
+----
++
+Replace `_<proxy.example.com>_` with the proxy FQDN, `_<EXAMPLE.COM>_` with your Kerberos realm, and `_<nginx>_` with the proxy service name (`nginx`, `haproxy`, or `stunnel`).
++
+The `-C` option specifies a command to run after certificate renewal to reload the proxy service.
+
+. Verify the certificate tracking status:
++
+[subs="+quotes"]
+----
+# *ipa-getcert list -f /etc/pki/tls/certs/proxy.crt*
+----
++
+The status must show `MONITORING`.
+
+[role="_additional-resources"]
+.Additional resources
+* xref:prerequisites-for-pqc-reverse-proxies[Prerequisites for PQC reverse proxies]
+* link:https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/security_hardening/creating-and-managing-tls-keys-and-certificates[Creating and managing TLS keys and certificates]

@@ -1,0 +1,69 @@
+:_mod-docs-content-type: REFERENCE
+
+[id="troubleshooting-pqc-idm-integration"]
+= Troubleshooting PQC IdM integration
+
+[role="_abstract"]
+This section describes common issues that you might encounter when deploying PQC proxies with IdM and provides solutions for each issue. These issues were identified during multi-node integration testing across 27 builds.
+
+.Common issues and solutions
+[cols="2,3,3",options="header"]
+|===
+|Issue
+|Symptoms
+|Solution
+
+|stunnel connects to LDAPS port instead of plain LDAP port
+|LDAP queries through the tunnel fail silently. The stunnel log shows successful TLS termination but 389 Directory Server does not log any connections.
+|Change the `connect` directive in the server-side stunnel configuration from port 636 to port 389. Because stunnel has already terminated TLS, the forwarded traffic is unencrypted. Sending unencrypted bytes to port 636 (which expects a TLS handshake) fails without an error message.
+
+|`GssapiDelegCcacheEnvvar` causes `AH00526` configuration error
+|Apache HTTP Server fails to start with error `AH00526: Syntax error on line N of /etc/httpd/conf.d/pqc-proxy.conf`. The error appears when `GssapiDelegCcacheEnvvar` is present in a `VirtualHost` or at server scope.
+|Remove the `GssapiDelegCcacheEnvvar` directive from the configuration. On RHEL 10, `mod_auth_gssapi` rejects this directive in both `VirtualHost` and server scope. The directive is not required for S4U2Proxy delegation to function.
+
+|Delegation flag not visible in `ipa service-show` output
+|Running `ipa service-show HTTP/proxy.example.com` does not show any delegation-related attributes. The proxy cannot perform S4U2Proxy delegation.
+|Add the `--all` option to the command: `ipa service-show HTTP/proxy.example.com --all`. On RHEL 10, the delegation flag label changed to "Trusted to authenticate as user" and is hidden in the default output.
+
+|`certmonger` fails with `EACCES` when writing certificates
+|The `ipa-getcert request` command reports a permission error. The certificate request status shows `CA_UNREACHABLE` or `NEED_GUIDANCE`.
+|Set the SELinux type on the certificate directories to `cert_t`: `semanage fcontext -a -t cert_t "/etc/pki/tls/certs(/.*)?"` and `restorecon -Rv /etc/pki/tls/certs`. The default `etc_t` type does not allow `certmonger` to write certificate files.
+
+|`sssd_krb5_locator_plugin` bypasses the stunnel tunnel
+|`kinit` succeeds but Kerberos traffic does not appear in the stunnel log. A packet capture shows `kinit` connecting directly to the IdM KDC instead of using the local tunnel port.
+|Disable the locator plugin by setting `plugin_base_dir = /dev/null` in the `[libdefaults]` section of `/etc/krb5.conf`. See xref:bypassing-sssd-kerberos-locator-plugin-for-tunneled-connections[Bypass the SSSD Kerberos locator plugin for tunneled connections].
+
+|`ipa-getcert list -w` fails on RHEL 10.2
+|Running `ipa-getcert list -w` returns an error about an unsupported option.
+|Do not use the `-w` option. Instead, poll the certificate status by running `ipa-getcert list -f /etc/pki/tls/certs/proxy.pem` and checking for `status: MONITORING`.
+
+|`kinit` prompts for password change at first login
+|Running `kinit` after creating a new user or resetting a password with `ipa passwd` triggers a "Password change required" prompt, blocking automated scripts.
+|Complete the one-time password change during initial setup. Run `kinit user` interactively to set the new password, or script it with `kpasswd`. After the password change is complete, `kinit` works normally.
+
+|stunnel IPv6 wildcard bind conflict
+|stunnel fails to start or binds only to IPv6, making it unreachable from IPv4 clients. The log shows `bind: Address already in use`.
+|Pin the `accept` directive to IPv4 explicitly: `accept = 0.0.0.0:7636` instead of `accept = 7636`. Without the address prefix, stunnel may try to bind both IPv4 and IPv6, and the second bind fails if the first already claimed the port with `IPV6_V6ONLY=0`.
+
+|stunnel `output = /dev/stderr` fails after `setuid`
+|stunnel starts but stops logging. The log shows `Cannot open log file: /dev/stderr` and then produces no further output.
+|Remove the `output` directive from the stunnel configuration. When stunnel drops privileges with `setuid`, it cannot reopen a file path for logging. In foreground mode (with `foreground = yes`), stunnel logs on the inherited standard error file descriptor without needing the `output` directive.
+
+|A records missing from IdM DNS
+|Services that rely on IPv4 resolution cannot reach the proxy. AAAA (IPv6) records exist but A (IPv4) records do not.
+|Register A records with `nsupdate -g`. See xref:configuring-dns-registration-for-pqc-proxies-in-idm[Configure DNS registration for PQC proxies in IdM].
+
+|Client stunnel daemonizes under `Type=simple` systemd unit
+|The stunnel client process starts but systemd immediately considers the service as failed because the main process exits after forking.
+|Set `foreground = yes` in the stunnel configuration. Without this directive, stunnel daemonizes by default, and the original process exits. This causes systemd `Type=simple` units to treat the service as failed because the main PID has exited.
+
+|Certificate ACL prevents proxy from requesting certificates
+|`ipa-getcert request` returns error code 2100 "Insufficient access". The proxy host does not have write rights on the target service principal.
+|Grant the proxy host managed-by rights on the service principal: `ipa service-add-host --hosts=proxy.example.com HTTP/proxy.example.com`. This allows the proxy host to manage its own certificate lifecycle.
+|===
+
+[role="_additional-resources"]
+.Additional resources
+* xref:configuring-stunnel-transport-tunnels-for-idm[Configure stunnel transport tunnels for IdM]
+* xref:configuring-s4u2proxy-constrained-delegation-for-pqc-proxies[Configure S4U2Proxy constrained delegation for PQC proxies]
+* xref:verifying-pqc-protection-for-idm-traffic[Verify PQC protection for IdM traffic]

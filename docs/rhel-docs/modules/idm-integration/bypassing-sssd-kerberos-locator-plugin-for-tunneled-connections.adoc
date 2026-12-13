@@ -1,0 +1,81 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="bypassing-sssd-kerberos-locator-plugin-for-tunneled-connections"]
+= Bypass the SSSD Kerberos locator plugin for tunneled connections
+
+[role="_abstract"]
+When you use stunnel transport tunnels for IdM, the `sssd_krb5_locator_plugin` can bypass the tunnel by routing Kerberos traffic directly to the IdM KDC. Disable the locator plugin on systems that connect through PQC tunnels so that all Kerberos traffic flows through the quantum-safe transport.
+
+The `sssd_krb5_locator_plugin` is a Kerberos plugin that SSSD installs to help `kinit` and other Kerberos clients find the KDC. The plugin reads the KDC address from SSSD configuration and passes it directly to the Kerberos library. When a stunnel tunnel is configured to intercept KDC traffic on a local port, the locator plugin overrides this configuration and sends `kinit` traffic directly to the real KDC address, bypassing the PQC tunnel entirely.
+
+.Prerequisites
+
+* A stunnel PQC tunnel for IdM is configured and running. See xref:configuring-stunnel-transport-tunnels-for-idm[Configure stunnel transport tunnels for IdM].
+* The `sssd` service is running on the client or tunnel proxy system.
+
+.Procedure
+
+. Disable the SSSD Kerberos locator plugin by adding the `plugin_base_dir` directive to `/etc/krb5.conf`. Edit the `[libdefaults]` section:
++
+[subs="+quotes"]
+----
+[libdefaults]
+    default_realm = _<EXAMPLE.COM>_
+    dns_canonicalize_hostname = false
+    rdns = false
+    plugin_base_dir = /dev/null
+----
++
+Replace `_<EXAMPLE.COM>_` with your Kerberos realm name.
++
+Setting `plugin_base_dir` to `/dev/null` prevents the Kerberos library from loading any locator plugins, including `sssd_krb5_locator_plugin`.
+
+. Alternatively, to disable the plugin for a single command without modifying the configuration file, set the `SSSD_KRB5_LOCATOR_DISABLE` environment variable:
++
+[subs="+quotes"]
+----
+$ *SSSD_KRB5_LOCATOR_DISABLE=true kinit _<user>_@_<EXAMPLE.COM>_*
+----
++
+This approach is useful for testing. For permanent deployments, use the configuration file method.
+
+. If you disabled the plugin globally, verify that `kinit` can still obtain a ticket through the tunnel:
++
+[subs="+quotes"]
+----
+$ *kinit _<user>_@_<EXAMPLE.COM>_*
+$ *klist*
+----
++
+[literal,subs="+quotes"]
+----
+Ticket cache: KCM:1000
+Default principal: user@EXAMPLE.COM
+
+Valid starting       Expires              Service principal
+12/13/2026 10:00:00  12/13/2026 20:00:00  krbtgt/EXAMPLE.COM@EXAMPLE.COM
+----
+
+.Verification
+
+* Verify that Kerberos traffic goes through the stunnel tunnel by tracing the connection:
++
+[subs="+quotes"]
+----
+$ *KRB5_TRACE=/dev/stderr kinit _<user>_@_<EXAMPLE.COM>_ 2>&1 | grep -i "sending\|connect"*
+----
++
+The trace output should show connections to the local tunnel port (for example, `127.0.0.1:1088` or the tunnel proxy address), not to the IdM server address directly.
+
+* Verify that the PQC tunnel is carrying the Kerberos traffic by checking the stunnel log:
++
+[subs="+quotes"]
+----
+# *journalctl -u stunnel-proxy.service --since "5 minutes ago" | grep "kdc"*
+----
+
+[role="_additional-resources"]
+.Additional resources
+* xref:configuring-stunnel-transport-tunnels-for-idm[Configure stunnel transport tunnels for IdM]
+* xref:verifying-pqc-protection-for-idm-traffic[Verify PQC protection for IdM traffic]
+* `krb5.conf(5)` man page on your system

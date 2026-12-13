@@ -1,0 +1,293 @@
+:_newdoc-version: 2.18.3
+:_template-generated: 2026-12-13
+
+:_mod-docs-content-type: REFERENCE
+
+[id="troubleshooting-pqc-proxy-attestation"]
+= Troubleshooting PQC proxy attestation
+
+[role="_abstract"]
+Use the following guidance to diagnose and resolve common issues with PQC proxy remote attestation. Each entry describes the symptom, the likely cause, and the corrective action.
+
+== TPM device not detected
+
+Symptom:: The Keylime agent fails to start with an error indicating no TPM device is available. The `/dev/tpm0` device node does not exist.
+
+Diagnosis::
++
+[subs="+quotes"]
+----
+# *ls /dev/tpm**
+----
++
+If no output appears, the system either has no TPM or the TPM kernel modules are not loaded.
+
+Resolution::
+
+* For bare-metal systems, verify that the TPM is enabled in the BIOS/UEFI firmware settings.
+* Load the TPM kernel modules:
++
+[subs="+quotes"]
+----
+# *modprobe tpm_tis*
+# *modprobe tpm_crb*
+----
+* For virtual machines, verify that the vTPM device is configured. See xref:prerequisites-for-pqc-proxy-attestation[Prerequisites for PQC proxy attestation] for hypervisor-specific instructions.
+* After loading modules or configuring the vTPM, restart the TPM resource manager:
++
+[subs="+quotes"]
+----
+# *systemctl restart tpm2-abrmd*
+----
+
+== Keylime agent fails to register with the registrar
+
+Symptom:: The Keylime agent starts but does not appear in the registrar inventory. The agent log shows TLS handshake errors or connection refused.
+
+Diagnosis::
++
+[subs="+quotes"]
+----
+# *journalctl -u keylime_agent --no-pager -n 30 | grep -iE '(error|fail|refuse)'*
+----
+
+Resolution::
+
+* Verify that the registrar IP address and port in `/etc/keylime/agent.conf` are correct:
++
+[subs="+quotes"]
+----
+# *grep registrar /etc/keylime/agent.conf*
+----
+* Verify network connectivity to the registrar:
++
+[subs="+quotes"]
+----
+# *curl -k https://_<registrar-ip>_:8890/v2.1/agents/ 2>&1 | head -5*
+----
+* If the connection is refused, verify the registrar service is running:
++
+[subs="+quotes"]
+----
+# *systemctl status keylime_registrar*
+----
+* If TLS handshake errors appear, verify that the Keylime CA certificates are consistent between the agent and the registrar. The agent certificate is generated during first startup and stored in `/var/lib/keylime/secure/`.
+
+== PCR mismatch after bootc upgrade
+
+Symptom:: Attestation was passing before a `bootc upgrade` and now reports `"operational_state": "Failed"` or `"Invalid Quote"`.
+
+Cause:: A bootc upgrade changes the kernel, initrd, and system binaries, which changes the TPM PCR values and IMA measurement hashes. The existing Keylime runtime policy no longer matches.
+
+Resolution::
+
+This is expected behavior after a legitimate upgrade. Update the runtime policy:
+
+. On the upgraded proxy node, generate a new runtime policy:
++
+[subs="+quotes"]
+----
+# *keylime_create_policy \*
+    *--ima-measurement-list /sys/kernel/security/ima/ascii_runtime_measurements \*
+    *--output /tmp/updated-proxy-policy.json*
+----
+
+. Update the enrolled agent with the new policy:
++
+[subs="+quotes"]
+----
+# *keylime_tenant -c update \*
+    *-t _<proxy-ip>_ \*
+    *--uuid _<agent-uuid>_ \*
+    *--runtime-policy /tmp/updated-proxy-policy.json*
+----
+
+. Verify attestation returns to the healthy state:
++
+[subs="+quotes"]
+----
+# *keylime_tenant -c status -t _<proxy-ip>_ --uuid _<agent-uuid>_ | grep operational_state*
+----
+
+IMPORTANT: Always update the runtime policy before or immediately after a bootc upgrade. If you have a large proxy fleet, automate policy updates as part of your upgrade pipeline to prevent mass revocation.
+
+== IMA measurement log grows too large
+
+Symptom:: The IMA log at `/sys/kernel/security/ima/ascii_runtime_measurements` grows very large over time, causing slow attestation quote processing.
+
+Cause:: Every file access that matches the IMA policy appends a measurement entry. On a busy proxy, the log can grow to tens of thousands of entries.
+
+Resolution::
+
+* Use `sha256` as the IMA hash algorithm to produce smaller log entries. Add the following kernel parameter:
++
+[subs="+quotes"]
+----
+ima_hash=sha256
+----
++
+For sealed bootc images, add this to the kernel arguments in the Containerfile:
++
+[subs="+quotes"]
+----
+RUN cat > /usr/lib/bootc/kargs.d/02-ima.toml << 'TOML'
+kargs = ["ima_hash=sha256"]
+TOML
+----
+
+* Narrow the IMA policy to measure only critical files rather than all executables. See xref:configuring-ima-policies-for-pqc-proxy-verification[Configure IMA policies for PQC proxy verification].
+
+== SELinux denials on IMA measurements
+
+Symptom:: The IMA subsystem cannot read certain files, and `audit.log` shows SELinux `avc: denied` messages related to `ima_t` or `keylime_t`.
+
+Diagnosis::
++
+[subs="+quotes"]
+----
+# *ausearch -m avc -ts recent | grep -iE '(ima|keylime)'*
+----
+
+Resolution::
+
+* Apply the appropriate SELinux boolean to allow IMA access:
++
+[subs="+quotes"]
+----
+# *setsebool -P domain_can_mmap_files 1*
+----
+
+* If custom SELinux policy modules are needed, generate one from the denials:
++
+[subs="+quotes"]
+----
+# *ausearch -m avc -ts recent | audit2allow -M keylime_ima*
+# *semodule -i keylime_ima.pp*
+----
+
+* Verify that no further denials occur:
++
+[subs="+quotes"]
+----
+# *ausearch -m avc -ts recent | grep -c keylime*
+----
+
+== Sealed image fs-verity errors
+
+Symptom:: The proxy node reports I/O errors when reading system files. The kernel log shows `fsverity` errors.
+
+Diagnosis::
++
+[subs="+quotes"]
+----
+# *dmesg | grep fsverity*
+----
++
+[literal,subs="+quotes"]
+----
+fsverity: file data doesn't match Merkle tree
+----
+
+Cause:: The file contents do not match the fs-verity Merkle tree hash. This indicates file tampering or storage corruption.
+
+Resolution::
+
+IMPORTANT: Do not continue running a proxy with fs-verity errors. The file integrity has been violated.
+
+* If the error is on a single proxy node, it may indicate storage corruption. Rebuild the proxy by deploying a fresh sealed bootc image.
+* If the error appears on multiple nodes from the same image, the image in the registry may be corrupted. Rebuild the image from the Containerfile and push a new version.
+* After rebuilding, verify the new deployment:
++
+[subs="+quotes"]
+----
+# *bootc status*
+# *mount | grep composefs*
+----
+
+== Attestation passes but certificate renewal is blocked
+
+Symptom:: The `keylime_tenant -c status` command reports `"Get Quote"` (attestation passes), but the certmonger pre-save hook blocks certificate renewal.
+
+Diagnosis::
++
+[subs="+quotes"]
+----
+# */etc/certmonger/pre-save.d/check-attestation.sh; echo "Exit code: $?"*
+----
++
+If the exit code is `1` even though Keylime status shows `"Get Quote"`, the issue is in the hook script, not in attestation.
+
+Resolution::
+
+* Check the hook script permissions:
++
+[subs="+quotes"]
+----
+# *ls -la /etc/certmonger/pre-save.d/check-attestation.sh*
+----
++
+The script must be executable (`0750`).
+
+* Verify that the `keylime_tenant` command is available to the user running certmonger (typically `root`):
++
+[subs="+quotes"]
+----
+# *which keylime_tenant*
+----
+
+* Check whether the agent UUID file exists and is readable:
++
+[subs="+quotes"]
+----
+# *cat /var/lib/keylime/secure/unzipped/uuid*
+----
+
+* Run the hook script with debug output:
++
+[subs="+quotes"]
+----
+# *bash -x /etc/certmonger/pre-save.d/check-attestation.sh*
+----
+
+* Check certmonger logs for pre-save hook failures:
++
+[subs="+quotes"]
+----
+# *journalctl -u certmonger --no-pager -n 30 | grep -i pre-save*
+----
+
+== Keylime verifier reports stale quotes
+
+Symptom:: The verifier log shows warnings about stale quotes. The agent appears enrolled but the verifier does not receive fresh TPM data.
+
+Cause:: Network connectivity between the verifier and agent is intermittent, or the Keylime agent process is not running on the proxy node.
+
+Resolution::
+
+* Verify the agent is running on the proxy node:
++
+[subs="+quotes"]
+----
+# *systemctl status keylime_agent*
+----
+
+* Check network connectivity from the verifier to the agent:
++
+[subs="+quotes"]
+----
+# *curl -k https://_<proxy-ip>_:9002/v2.1/keys/pubkey 2>&1 | head -3*
+----
+
+* If the agent is running and reachable but quotes are still stale, restart the agent:
++
+[subs="+quotes"]
+----
+# *systemctl restart keylime_agent*
+----
+
+[role="_additional-resources"]
+.Additional resources
+* `keylime_tenant(8)` man page on your system
+* `keylime_agent.conf(5)` man page on your system
+* `keylime_verifier.conf(5)` man page on your system
+* link:https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/security_hardening/[Security hardening in RHEL 10]
