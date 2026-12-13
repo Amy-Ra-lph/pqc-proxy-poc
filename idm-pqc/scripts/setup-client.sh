@@ -58,6 +58,7 @@ cat > /etc/krb5.conf <<EOF
 [realms]
     ${REALM} = {
         ${KDC_LINE}
+        admin_server = ${PROXY_HOST}
     }
 
 [domain_realm]
