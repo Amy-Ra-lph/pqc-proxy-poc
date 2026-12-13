@@ -10,7 +10,7 @@ UX + Engineering review of sealed image deployment workflow pain points
 
 ## Context
 
-The PQC Proxy PoC (`pqc-proxy-poc`) builds and deploys sealed bootc images for 4 proxy/bastion patterns (nginx, HAProxy, stunnel, SSH). The sealing workflow — container image build → UKI generation → composefs + fs-verity → Secure Boot signing — exercises the same toolchain JPMC described friction with. This brief maps what we built and learned to each pain point identified in the sealed image deployment workflow review.
+The PQC Proxy PoC (`pqc-proxy-poc`) builds and deploys sealed bootc images for 4 proxy/bastion patterns (nginx, HAProxy, stunnel, SSH). The sealing workflow — container image build → UKI generation → composefs + fs-verity → Secure Boot signing — exercises the same toolchain that large enterprise customers described friction with. This brief maps what we built and learned to each pain point identified in the sealed image deployment workflow review.
 
 The PoC is on RHEL 10.3 bootc with OpenSSL 3.5+ and uses `podman build` with multi-stage Containerfiles, not `bootc-image-builder` for the sealed stages.
 
@@ -107,7 +107,7 @@ We also built a `first-boot-certs.service` (systemd oneshot) that runs `provisio
 - No signing keys exist on target machines or build VMs
 - Ansible deployment pulls pre-signed images — no signing on the fleet
 
-**What we learned:** This matches JPMC's requirement exactly. The CI pipeline is the signing authority. Edge/fleet machines are consumers, not signers. The `--mount=type=secret` pattern in the Containerfile means even the CI runner doesn't persist the keys beyond the build step.
+**What we learned:** This matches the enterprise requirement exactly. The CI pipeline is the signing authority. Edge/fleet machines are consumers, not signers. The `--mount=type=secret` pattern in the Containerfile means even the CI runner doesn't persist the keys beyond the build step.
 
 **Recommendation:** Make "CI signs, fleet consumes" the default documented pattern. Show the GitHub Actions / GitLab CI snippet prominently. The alternative (operator signs locally) should be explicitly labeled as "development/testing only."
 
@@ -143,5 +143,5 @@ We also built a `first-boot-certs.service` (systemd oneshot) that runs `provisio
 1. **Share the 3-stage Containerfile pattern** with the UX/Engineering review as a worked example of pain points 1, 3, and 4 solved together
 2. **Propose `bootc seal --preflight`** to address pain point 2 (executable validation before the build cycle)
 3. **Propose refusing to seal an already-sealed image** to prevent the double-seal trap (pain point 3)
-4. **Reference the Ansible automation** as the kind of "guided end-to-end path" JPMC is asking for (pain point 5)
+4. **Reference the Ansible automation** as the kind of "guided end-to-end path" enterprise customers are asking for (pain point 5)
 5. **Position IPE policy as a Containerfile drop-in**, not a separate workflow, to meet pain point 7

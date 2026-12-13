@@ -40,7 +40,7 @@ jobs:
           EXCLUDE="--exclude=sensitivity-scan.yml --exclude=validate-sealed.sh"
 
           echo "=== Scanning for customer names ==="
-          if grep -rnEi '\b(AIG|Scotiabank|STAM|Ericsson)\b' \
+          if grep -rnEi '\b(AIG|Scotiabank|STAM|Ericsson|JPMC|JPMorgan)\b' \
                --include='*.md' --include='*.sh' --include='*.conf' \
                --include='*.cfg' --include='*.yaml' --include='*.yml' \
                --include='*.json' --include='*.html' --include='*.py' \
