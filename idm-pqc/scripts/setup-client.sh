@@ -66,16 +66,19 @@ cat > /etc/krb5.conf <<EOF
     ${DOMAIN} = ${REALM}
 EOF
 
-# FreeIPA's sssd_krb5_locator_plugin (installed with ipa-client) injects the
-# IPA server into KDC discovery — on RHEL 7 it landed BEFORE our kdc= pin and
-# kinit went straight to idm, bypassing the tunnel (build #17752 trace:
-# "Sending TCP request to stream <idm-ip>:88"). Disable the plugin; the
-# kdc = pin above is then authoritative. Idempotent.
-LOCATOR=$(ls /usr/lib*/krb5/plugins/libkrb5/sssd_krb5_locator_plugin.so \
-          /usr/lib64/krb5/plugins/libkrb5/sssd_krb5_locator_plugin.so 2>/dev/null | head -1)
-if [[ -n "$LOCATOR" && -f "$LOCATOR" ]]; then
-    mv "$LOCATOR" "${LOCATOR}.idm-pqc-disabled" && log "krb5 locator plugin disabled (${LOCATOR})"
-fi
+# FreeIPA's sssd_krb5_locator_plugin (installed with ipa-client) injects SSSD's
+# discovered KDC (/var/lib/sss/pubconf/kdcinfo.<REALM> = the idm host) BEFORE
+# profile KDCs — kinit then bypasses the proxy tunnel entirely (#17750–#17759).
+# CRITICAL: krb5's plugin scanner loads EVERY regular file in the plugin dir —
+# renaming the .so does NOT disable it (#17759 strace proof: the .disabled
+# suffix file was loaded anyway). Move it out of the directory completely and
+# scrub the kdcinfo files. Idempotent.
+install -d -m 700 /root/krb5-plugin-quarantine
+for F in /usr/lib64/krb5/plugins/libkrb5/sssd_krb5_locator_plugin.so*; do
+    [[ -f "$F" ]] || continue
+    mv "$F" /root/krb5-plugin-quarantine/ && log "locator plugin quarantined: $F"
+done
+rm -f /var/lib/sss/pubconf/kdcinfo.* 2>/dev/null || true
 
 # ---- openldap client config ------------------------------------------------
 cp /etc/openldap/ldap.conf "/etc/openldap/ldap.conf.idm-pqc.bak" 2>/dev/null || true
