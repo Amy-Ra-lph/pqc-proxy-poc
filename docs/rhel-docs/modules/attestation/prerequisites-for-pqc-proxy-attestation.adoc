@@ -116,7 +116,7 @@ For the identity pillar of the three roots of trust model, enroll each proxy nod
 +
 * A Kerberos host principal
 * An `HTTP/_<proxy-fqdn>_` service principal for SPNEGO authentication (if using the Kerberos proxy pattern)
-* A TLS certificate issued by IdM CA or Red Hat Certificate System (RHCS) with certmonger for automatic renewal
+* A TLS certificate issued by RHEL Identity Management (RHEL 10.4 and later) or Red Hat Certificate System with certmonger for automatic renewal
 
 Network connectivity::
 * Proxy nodes must reach the Keylime verifier on port 8881 (default) for attestation quotes.

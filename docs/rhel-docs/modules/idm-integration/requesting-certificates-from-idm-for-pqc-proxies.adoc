@@ -4,7 +4,7 @@
 = Request certificates from IdM for PQC proxies
 
 [role="_abstract"]
-Use `certmonger` to request and automatically renew TLS certificates from the IdM CA for your PQC proxy. You can also issue certificates with the ML-DSA post-quantum signature algorithm from Red Hat Certificate System (RHCS) for full post-quantum authentication.
+Use `certmonger` to request and automatically renew TLS certificates from the IdM CA for your PQC proxy. You can also issue certificates with the ML-DSA post-quantum signature algorithm from Red Hat Certificate System or RHEL Identity Management for full post-quantum authentication.
 
 == Request a certificate from the IdM CA with certmonger
 
@@ -84,14 +84,14 @@ $ *openssl x509 -in /etc/pki/tls/certs/_<proxy.pem>_ -text -noout | head -20*
 $ *openssl s_client -connect _<proxy.example.com>_:443 </dev/null 2>&1 | grep "subject="*
 ----
 
-== Request an ML-DSA certificate from RHCS
+== Request an ML-DSA certificate from Red Hat Certificate System or RHEL Identity Management
 
-You can issue certificates with post-quantum ML-DSA signatures from Red Hat Certificate System. This provides quantum-safe authentication in addition to PQC key exchange.
+You can issue certificates with post-quantum ML-DSA signatures from Red Hat Certificate System or RHEL Identity Management (RHEL 10.4 and later). This provides quantum-safe authentication in addition to PQC key exchange.
 
 .Prerequisites
 
-* Red Hat Certificate System is deployed with ML-DSA support.
-* You have access to submit certificate signing requests to the RHCS CA.
+* Red Hat Certificate System or RHEL Identity Management (RHEL 10.4 and later) is deployed with ML-DSA support.
+* You have access to submit certificate signing requests to the CA.
 
 .Procedure
 
@@ -110,7 +110,7 @@ $ *openssl req -new -key _<proxy-mldsa.key>_ -out _<proxy-mldsa.csr>_ \*
     *-subj "/CN=_<proxy.example.com>_"*
 ----
 
-. Submit the CSR to RHCS for signing. The submission method depends on your RHCS deployment (CMC enrollment, REST API, or the RHCS web interface).
+. Submit the CSR to Red Hat Certificate System or RHEL Identity Management for signing. The submission method depends on your deployment (CMC enrollment, REST API, or the web interface).
 
 . After you receive the signed certificate, install it on the proxy:
 +

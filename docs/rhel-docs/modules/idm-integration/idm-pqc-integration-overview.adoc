@@ -89,7 +89,7 @@ Transport tunnel (stunnel):: Deploy stunnel on the IdM server and on a centraliz
 
 Kerberos-aware reverse proxy (S4U2Proxy):: Deploy an Apache HTTP Server reverse proxy with `mod_auth_gssapi` and S4U2Proxy constrained delegation. The proxy authenticates clients using Kerberos, obtains a delegated credential, and forwards requests to the backend. This pattern solves the SPN mismatch problem and adds PQC TLS on the client-facing side. See xref:configuring-s4u2proxy-constrained-delegation-for-pqc-proxies[Configure S4U2Proxy constrained delegation for PQC proxies].
 
-Post-quantum certificates (ML-DSA via RHCS):: Use Red Hat Certificate System to issue certificates with the ML-DSA post-quantum signature algorithm. This provides quantum-safe authentication in addition to quantum-safe key exchange. See xref:requesting-certificates-from-idm-for-pqc-proxies[Request certificates from IdM for PQC proxies].
+Post-quantum certificates (ML-DSA via Red Hat Certificate System or RHEL Identity Management):: Use Red Hat Certificate System or RHEL Identity Management (RHEL 10.4 and later) to issue certificates with the ML-DSA post-quantum signature algorithm. This provides quantum-safe authentication in addition to quantum-safe key exchange. See xref:requesting-certificates-from-idm-for-pqc-proxies[Request certificates from IdM for PQC proxies].
 
 [role="_additional-resources"]
 .Additional resources
