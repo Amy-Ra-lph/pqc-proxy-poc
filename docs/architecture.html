@@ -1495,7 +1495,7 @@ nft add rule inet nat prerouting \
       <p>Base image + UKI + composefs + fs-verity + Secure Boot signing. Multi-stage build required. Pre-built images available from GHCR.</p>
       <table style="margin-top:0.75rem;font-size:0.85rem">
         <tr><td style="color:var(--rh-green-light)">Adds</td><td>Secure Boot chain, kernel lockdown mode, offline attack resistance, UKI integrity verification at every boot</td></tr>
-        <tr><td style="color:var(--rh-orange)">Note</td><td>OOT kernel drivers blocked by kernel lockdown (Secure Boot must be enabled). Doc support targeted for RHEL 10.4 [BIFROST-1538]</td></tr>
+        <tr><td style="color:var(--rh-orange)">Note</td><td>OOT kernel drivers blocked by kernel lockdown (Secure Boot must be enabled). Use in-tree drivers only</td></tr>
       </table>
     </div>
     <div class="deploy-option" style="border-color:rgba(163,95,222,0.4)">

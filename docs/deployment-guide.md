@@ -386,5 +386,5 @@ CRYPTO_POLICY=DEFAULT:PQ             # or DEFAULT:PQ-ONLY for strict
 | `X25519MLKEM768` not in handshake | Client OpenSSL < 3.5 | Upgrade client or use classical fallback |
 | certmonger fails: "not enrolled" | Host not IPA-joined | Run `ipa-client-install` or use selfsigned mode |
 | squid `ERR_SECURE_CONNECT_FAIL` | Upstream cert not trusted | Add upstream CA to `/etc/pki/tls/certs/ca-bundle.crt` in squid container |
-| Kernel lockdown blocks driver | Secure Boot enables lockdown | Expected — KMOD/OOT drivers blocked (BIFROST-1538). Use in-tree drivers only |
+| Kernel lockdown blocks driver | Secure Boot enables lockdown | Expected — KMOD/OOT drivers blocked when Secure Boot is enabled. Use in-tree drivers only |
 | HAProxy: "unable to load SSL cert" | Missing combined.pem | `cat cert.pem key.pem > combined.pem` |

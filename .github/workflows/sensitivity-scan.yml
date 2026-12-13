@@ -44,6 +44,7 @@ jobs:
                --include='*.md' --include='*.sh' --include='*.conf' \
                --include='*.cfg' --include='*.yaml' --include='*.yml' \
                --include='*.json' --include='*.html' --include='*.py' \
+               --include='*.adoc' \
                $EXCLUDE \
                . 2>/dev/null; then
             echo "::error::Customer names found in repo content"
@@ -55,6 +56,7 @@ jobs:
                --include='*.md' --include='*.sh' --include='*.conf' \
                --include='*.cfg' --include='*.yaml' --include='*.yml' \
                --include='*.json' --include='*.html' --include='*.py' \
+               --include='*.adoc' \
                $EXCLUDE \
                . 2>/dev/null; then
             echo "::error::Classification markers found — this is a public repo"
@@ -66,9 +68,22 @@ jobs:
                --include='*.md' --include='*.sh' --include='*.conf' \
                --include='*.cfg' --include='*.yaml' --include='*.yml' \
                --include='*.json' --include='*.html' --include='*.py' \
+               --include='*.adoc' \
                $EXCLUDE \
                . 2>/dev/null; then
             echo "::error::Private filesystem paths found in repo content"
+            EXIT=1
+          fi
+
+          echo "=== Scanning for Jira ticket references ==="
+          if grep -rnE '\b(RHELBU|BIFROST|RHELOPC|RHELDOCS|IDM|SSSD|RHCS)-[0-9]+' \
+               --include='*.md' --include='*.sh' --include='*.conf' \
+               --include='*.cfg' --include='*.yaml' --include='*.yml' \
+               --include='*.json' --include='*.html' --include='*.py' \
+               --include='*.adoc' \
+               $EXCLUDE \
+               . 2>/dev/null; then
+            echo "::error::Jira ticket references found — remove internal ticket IDs before publishing"
             EXIT=1
           fi
 
@@ -77,6 +92,7 @@ jobs:
                --include='*.md' --include='*.sh' --include='*.conf' \
                --include='*.cfg' --include='*.yaml' --include='*.yml' \
                --include='*.json' --include='*.html' --include='*.py' \
+               --include='*.adoc' \
                $EXCLUDE \
                . 2>/dev/null; then
             echo "::error::Internal Red Hat hostnames found in repo content"

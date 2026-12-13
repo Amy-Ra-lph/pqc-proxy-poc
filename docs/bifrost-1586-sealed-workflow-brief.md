@@ -1,6 +1,6 @@
 # Sealed Image Deployment Workflow — PQC Proxy PoC Learnings
 
-**Re: BIFROST-1586** — UX + Engineering review of sealed image deployment workflow pain points
+UX + Engineering review of sealed image deployment workflow pain points
 
 **Author:** Amy Ralph, Principal PM — RHEL Security / IdM
 **Date:** 2026-12-11
@@ -10,7 +10,7 @@
 
 ## Context
 
-The PQC Proxy PoC (`pqc-proxy-poc`) builds and deploys sealed bootc images for 4 proxy/bastion patterns (nginx, HAProxy, stunnel, SSH). The sealing workflow — container image build → UKI generation → composefs + fs-verity → Secure Boot signing — exercises the same toolchain JPMC described friction with. This brief maps what we built and learned to each pain point in BIFROST-1586.
+The PQC Proxy PoC (`pqc-proxy-poc`) builds and deploys sealed bootc images for 4 proxy/bastion patterns (nginx, HAProxy, stunnel, SSH). The sealing workflow — container image build → UKI generation → composefs + fs-verity → Secure Boot signing — exercises the same toolchain JPMC described friction with. This brief maps what we built and learned to each pain point identified in the sealed image deployment workflow review.
 
 The PoC is on RHEL 10.3 bootc with OpenSSL 3.5+ and uses `podman build` with multi-stage Containerfiles, not `bootc-image-builder` for the sealed stages.
 
@@ -115,9 +115,9 @@ We also built a `first-boot-certs.service` (systemd oneshot) that runs `provisio
 
 **What we built:** composefs + fs-verity in the sealed stage provides content verification — any on-disk tampering causes an I/O error on read. The UKI embeds the composefs digest, and Secure Boot verifies the UKI. This gives a trust chain from firmware to every file on the root filesystem.
 
-**What's missing:** IPE (Integrity Policy Enforcement, RHELBU-4163) is the kernel-level execution policy that says "only run code from fs-verity-verified files." Our images are fs-verity-ready but we haven't integrated IPE policy configuration into the sealed image or the deployment workflow.
+**What's missing:** IPE (Integrity Policy Enforcement) is the kernel-level execution policy that says "only run code from fs-verity-verified files." Our images are fs-verity-ready but we haven't integrated IPE policy configuration into the sealed image or the deployment workflow.
 
-**Recommendation:** The sealed image Containerfile should have an optional IPE policy drop-in. When RHELBU-4163 ships, adding enforcement to an existing sealed image should be a one-line Containerfile change (`COPY ipe-policy.conf /etc/ipe/`), not a workflow redesign.
+**Recommendation:** The sealed image Containerfile should have an optional IPE policy drop-in. When IPE ships, adding enforcement to an existing sealed image should be a one-line Containerfile change (`COPY ipe-policy.conf /etc/ipe/`), not a workflow redesign.
 
 ---
 
@@ -138,7 +138,7 @@ We also built a `first-boot-certs.service` (systemd oneshot) that runs `provisio
 
 ---
 
-## Recommended Actions for BIFROST-1586
+## Recommended actions
 
 1. **Share the 3-stage Containerfile pattern** with the UX/Engineering review as a worked example of pain points 1, 3, and 4 solved together
 2. **Propose `bootc seal --preflight`** to address pain point 2 (executable validation before the build cycle)
