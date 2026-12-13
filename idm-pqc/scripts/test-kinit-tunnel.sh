@@ -58,8 +58,9 @@ if [[ -s "$TRACE" ]]; then
        && ! grep -qiE "sending initial udp request|dgram (${KDC_HOST}|${KDC_IP})" "$TRACE"; then
         result "protocol went via TCP to ${EXPECTED_KDC} (no UDP attempt)" true
     else
-        echo "    trace send lines: $(grep -i 'Sending' "$TRACE" | head -3)"
         echo "    expected host/ip: ${KDC_HOST} / ${KDC_IP}:${KDC_PORT}"
+        echo "    full KRB5_TRACE (head -20, discovery lines included):"
+        head -20 "$TRACE" 2>/dev/null | sed 's/^/      /'
         result "protocol went via TCP to ${EXPECTED_KDC} (no UDP attempt)" false
     fi
 else
