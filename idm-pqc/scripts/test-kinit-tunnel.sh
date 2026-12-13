@@ -46,13 +46,20 @@ echo "$KLIST_OUT" | grep -q "krbtgt/${REALM}@${REALM}" \
     || { echo "    got: $(echo "$KLIST_OUT" | head -5)"; result "klist shows valid TGT (krbtgt/${REALM})" false; }
 
 # --- Check 3: KRB5_TRACE proves TCP to the tunnel, no UDP leak (RF #4) -------
+# Trace wording varies by MIT krb5 version AND address form: RHEL 7 prints
+# "Sending TCP request to stream 10.0.x.x:88" (resolved IP, no "initial"),
+# newer krb5 prints "Sending initial TCP request to <host>:<port>". Accept
+# hostname OR resolved IPv4, with or without "initial"/"to stream".
 if [[ -s "$TRACE" ]]; then
-    if grep -qi "Sending initial TCP request to ${EXPECTED_KDC%%:*}" "$TRACE" \
-       && grep -qi "TCP" "$TRACE" \
-       && ! grep -qiE "Sending initial UDP request|dgram ${EXPECTED_KDC%%:*}" "$TRACE"; then
+    KDC_HOST="${EXPECTED_KDC%%:*}"
+    KDC_PORT="${EXPECTED_KDC##*:}"
+    KDC_IP="$(getent ahostsv4 "$KDC_HOST" | awk '{print $1}' | head -1)"
+    if grep -qiE "sending (initial )?tcp request (to stream )?(${KDC_HOST}|${KDC_IP})" "$TRACE" \
+       && ! grep -qiE "sending initial udp request|dgram (${KDC_HOST}|${KDC_IP})" "$TRACE"; then
         result "protocol went via TCP to ${EXPECTED_KDC} (no UDP attempt)" true
     else
         echo "    trace send lines: $(grep -i 'Sending' "$TRACE" | head -3)"
+        echo "    expected host/ip: ${KDC_HOST} / ${KDC_IP}:${KDC_PORT}"
         result "protocol went via TCP to ${EXPECTED_KDC} (no UDP attempt)" false
     fi
 else
