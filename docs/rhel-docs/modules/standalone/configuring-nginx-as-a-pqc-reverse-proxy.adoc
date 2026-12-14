@@ -46,18 +46,11 @@ server {
     add_header X-Frame-Options "DENY" always;
 
     location / {
-        proxy_pass https://_<backend.example.com>_:_<8443>_;
+        proxy_pass http://_<backend.example.com>_:_<8080>_;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
-
-        proxy_ssl_certificate     /etc/pki/tls/certs/proxy-client.crt;
-        proxy_ssl_certificate_key /etc/pki/tls/private/proxy-client.key;
-        proxy_ssl_trusted_certificate /etc/pki/tls/certs/internal-ca.crt;
-        proxy_ssl_verify       on;
-        proxy_ssl_verify_depth 2;
-        proxy_ssl_protocols    TLSv1.2 TLSv1.3;
 
         proxy_connect_timeout 5s;
         proxy_read_timeout 30s;
@@ -66,7 +59,12 @@ server {
 }
 ----
 +
-Replace `_<proxy.example.com>_` with the proxy FQDN. Replace `_<backend.example.com>_` with the hostname of the legacy backend and `_<8443>_` with the backend TLS port. The `proxy_ssl_*` directives enable mutual TLS (mTLS) on the proxy-to-backend segment. Replace the certificate and CA paths with your internal PKI paths. See xref:generating-tls-certificates-for-pqc-proxies[Generating TLS certificates for PQC proxies].
+Replace `_<proxy.example.com>_` with the proxy FQDN. Replace `_<backend.example.com>_` with the hostname of the legacy backend and `_<8080>_` with the backend port.
++
+[NOTE]
+====
+For production deployments, enable mutual TLS (mTLS) on the proxy-to-backend segment by changing `proxy_pass` to `https://` and adding `proxy_ssl_certificate`, `proxy_ssl_certificate_key`, `proxy_ssl_trusted_certificate`, and `proxy_ssl_verify on` directives. This protects against lateral movement on the internal network.
+====
 +
 The `ssl_ecdh_curve` directive lists key exchange groups in preference order. `X25519MLKEM768` is the hybrid PQC group. `X25519` and `prime256v1` provide classical fallback for clients that do not support PQC.
 

@@ -47,19 +47,21 @@ setgid = nobody
 
 [pqc-proxy]
 accept = _<8445>_
-connect = _<backend.example.com>_:_<8443>_
+connect = _<backend.example.com>_:_<8080>_
 cert = /etc/stunnel/certs/proxy.crt
 key = /etc/stunnel/certs/proxy.key
 sslVersion = TLSv1.3
 curves = X25519MLKEM768:X25519:prime256v1
 
-verifyChain = yes
-CAfile = /etc/stunnel/certs/internal-ca.crt
-
 sessionCacheSize = 0
 ----
 +
-Replace `_<8445>_` with the port that clients connect to. Replace `_<backend.example.com>_` with the backend hostname and `_<8443>_` with the backend TLS port. The `verifyChain` and `CAfile` directives enable backend certificate verification. Replace the CA path with your internal PKI CA certificate.
+Replace `_<8445>_` with the port that clients connect to. Replace `_<backend.example.com>_` with the backend hostname and `_<8080>_` with the backend service port.
++
+[NOTE]
+====
+For production deployments, enable backend certificate verification by adding `verifyChain = yes` and `CAfile = /etc/stunnel/certs/internal-ca.crt` to the service section. This protects against rogue backend endpoints on the internal network.
+====
 +
 The `curves` directive lists key exchange groups in preference order. `X25519MLKEM768` is the hybrid PQC group. `X25519` and `prime256v1` provide classical fallback.
 +
