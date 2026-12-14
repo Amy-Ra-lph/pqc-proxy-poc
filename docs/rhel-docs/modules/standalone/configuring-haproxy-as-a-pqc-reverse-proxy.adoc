@@ -66,10 +66,13 @@ frontend pqc_https
 backend legacy_servers
     option httpchk GET /
     http-check expect status 200
-    server _<backend1>_ _<backend.example.com>_:_<8080>_ check inter 5s fall 3 rise 2
+    server _<backend1>_ _<backend.example.com>_:_<8443>_ ssl verify required \
+        ca-file /etc/haproxy/certs/internal-ca.crt \
+        crt /etc/haproxy/certs/proxy-client.pem \
+        check inter 5s fall 3 rise 2
 ----
 +
-Replace `_<backend1>_` with a name for the backend server. Replace `_<backend.example.com>_` with the backend hostname and `_<8080>_` with the backend port.
+Replace `_<backend1>_` with a name for the backend server. Replace `_<backend.example.com>_` with the backend hostname and `_<8443>_` with the backend TLS port. The `ssl verify required` option with `ca-file` and `crt` enables mutual TLS (mTLS) on the proxy-to-backend segment. Replace the certificate and CA paths with your internal PKI paths.
 +
 The `curves` parameter in the `bind` line lists key exchange groups in preference order. `X25519MLKEM768` is the hybrid PQC group.
 +
