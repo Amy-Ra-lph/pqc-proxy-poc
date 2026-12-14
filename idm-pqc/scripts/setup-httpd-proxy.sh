@@ -197,9 +197,17 @@ systemctl is-active --quiet httpd || {
 # --- Explicit checks (no silent success) -------------------------------------
 wait_port 127.0.0.1 443 15 || die "httpd not listening on 443"
 
-SCLIENT_OUT=$(echo | timeout 10 openssl s_client -connect 127.0.0.1:443 -groups X25519MLKEM768 2>&1 || true)
-echo "$SCLIENT_OUT" | grep -q "X25519MLKEM768" \
-    || die "PQC group NOT negotiated on httpd frontend (127.0.0.1:443)"
+# Retry the ML-KEM probe a few times: freshly-started httpd occasionally
+# drops/miss the first handshake (#17797 flake — same script passed in #17769).
+PQC_OK=""
+for i in 1 2 3 4 5; do
+    SCLIENT_OUT=$(echo | timeout 10 openssl s_client -connect 127.0.0.1:443 -groups X25519MLKEM768 2>&1 || true)
+    if echo "$SCLIENT_OUT" | grep -q "X25519MLKEM768"; then PQC_OK=1; break; fi
+    sleep 2
+done
+[[ -n "$PQC_OK" ]] \
+    || { echo "$SCLIENT_OUT" | tail -8 | sed 's/^/  s_client: /'; \
+         die "PQC group NOT negotiated on httpd frontend (127.0.0.1:443)"; }
 
 # SPNEGO protection actually armed? / must demand auth (401 without ticket)
 HTTP_CODE=$(timeout 10 curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1/" || true)
