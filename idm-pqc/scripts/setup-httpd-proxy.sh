@@ -170,6 +170,21 @@ Environment=KRB5_TRACE=/var/log/httpd/krb5.trace
 EOF
 install -d -m 755 -o apache -g apache /var/log/httpd 2>/dev/null || true
 
+# Quarantine the gssproxy interposer registration. On RHEL 10.2
+# (gssproxy-0.9.2/krb5-1.21.3) the interposer intercepts every GSS
+# acquire in httpd, finds no gssproxy service configured for this
+# deployment, and fails the whole mechanism chain — SPNEGO then reports
+# "cannot find mechanisms to negotiate" and libkrb5 is never invoked
+# (empty KRB5_TRACE, #17766–#17768). No gssproxy service config exists
+# for this httpd, so route GSS straight to the compiled-in krb5 mech.
+# (The RHEL 8 app host's older interposer falls back correctly; only
+# the RHEL 10.2 proxy needs this.)
+install -d -m 700 /root/gss-interposer-quarantine 2>/dev/null || true
+if [[ -f /etc/gss/mech.d/proxymech.conf ]]; then
+    mv /etc/gss/mech.d/proxymech.conf /root/gss-interposer-quarantine/ \
+        && log "gssproxy interposer quarantined (krb5 mech direct)"
+fi
+
 httpd -t || die "httpd config test failed"
 systemctl daemon-reload
 systemctl enable --now httpd
