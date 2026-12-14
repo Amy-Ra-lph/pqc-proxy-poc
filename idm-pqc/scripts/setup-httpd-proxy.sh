@@ -167,6 +167,7 @@ install -d -m 755 /etc/systemd/system/httpd.service.d
 cat > /etc/systemd/system/httpd.service.d/krb5-trace.conf <<'EOF'
 [Service]
 Environment=KRB5_TRACE=/var/log/httpd/krb5.trace
+Environment=KRB5_KTNAME=/etc/httpd/keytab/proxy.keytab
 EOF
 install -d -m 755 -o apache -g apache /var/log/httpd 2>/dev/null || true
 
