@@ -168,6 +168,7 @@ cat > /etc/systemd/system/httpd.service.d/krb5-trace.conf <<'EOF'
 [Service]
 Environment=KRB5_TRACE=/var/log/httpd/krb5.trace
 Environment=KRB5_KTNAME=/etc/httpd/keytab/proxy.keytab
+Environment=KRB5CCNAME=FILE:/run/httpd/http-proxy.cc
 EOF
 install -d -m 755 -o apache -g apache /var/log/httpd 2>/dev/null || true
 
@@ -185,6 +186,14 @@ if [[ -f /etc/gss/mech.d/proxymech.conf ]]; then
     mv /etc/gss/mech.d/proxymech.conf /root/gss-interposer-quarantine/ \
         && log "gssproxy interposer quarantined (krb5 mech direct)"
 fi
+
+# Prime a service ccache: mod_auth_gssapi 1.6.5 (el10) acquires with
+# initiator-capable usage, which requires a ccache — keytab-only acceptor
+# stores fail with "No Kerberos credentials available (default cache: KCM:)"
+# (#17818/#17822). kinit the service principal into an apache-owned FILE
+# cache; S4U2Proxy needs a service TGT anyway.
+install -d -m 700 -o apache -g apache /run/httpd
+runuser -u apache -- env KRB5CCNAME=FILE:/run/httpd/http-proxy.cc     kinit -kt /etc/httpd/keytab/proxy.keytab "HTTP/${PROXY_HOST}"     && log "service ccache primed (HTTP/${PROXY_HOST})"     || log "WARN: service ccache priming failed"
 
 httpd -t || die "httpd config test failed"
 systemctl daemon-reload
