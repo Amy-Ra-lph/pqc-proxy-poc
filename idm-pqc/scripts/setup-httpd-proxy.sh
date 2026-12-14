@@ -157,7 +157,21 @@ if [[ -f /etc/httpd/conf.d/ssl.conf && ! -f /etc/httpd/conf.d/ssl.conf.disabled 
 fi
 
 # --- Validate and start ------------------------------------------------------
+# KRB5_TRACE in the httpd environment: the gss_acquire_cred failure
+# (#17761–#17764: "SPNEGO cannot find mechanisms" with a valid, labeled,
+# apache-readable keytab under DEFAULT policy, zero AVCs) gives no GSS-level
+# detail in error_log. libkrb5 honors KRB5_TRACE in ANY process — the trace
+# shows exactly where the acquire dies (keytab open, etype filter, principal
+# match). Configured BEFORE first start, so no mid-diagnosis restart needed.
+install -d -m 755 /etc/systemd/system/httpd.service.d
+cat > /etc/systemd/system/httpd.service.d/krb5-trace.conf <<'EOF'
+[Service]
+Environment=KRB5_TRACE=/var/log/httpd-krb5.trace
+EOF
+install -d -m 755 -o apache -g apache /var/log/httpd 2>/dev/null || true
+
 httpd -t || die "httpd config test failed"
+systemctl daemon-reload
 systemctl enable --now httpd
 sleep 2
 systemctl is-active --quiet httpd || {
